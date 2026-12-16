@@ -1,28 +1,25 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Inizializza la cartella dati locale di Hermes Agent (Linux / macOS / VPS)
-# Copia i template .example in hermes/data/ senza mai sovrascrivere file esistenti
+# Prepara i file locali di Hermes (Linux / macOS / VPS).
+# Non sovrascrive mai file esistenti.
 # ==============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-HERMES_DIR="$REPO_ROOT/hermes"
-DATA_DIR="$HERMES_DIR/data"
+HERMES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hermes" && pwd)"
 
-mkdir -p "$DATA_DIR"
+copy_if_missing() {
+  if [[ -f "$HERMES_DIR/$2" ]]; then
+    echo "[SKIP] $2 esiste gia"
+  else
+    cp "$HERMES_DIR/$1" "$HERMES_DIR/$2"
+    echo "[OK] Creato hermes/$2"
+  fi
+}
 
-if [[ ! -f "$DATA_DIR/.env" ]]; then
-  cp "$HERMES_DIR/.env.example" "$DATA_DIR/.env"
-  chmod 600 "$DATA_DIR/.env"
-  echo "[OK] Creato file segreti da compilare (permessi 600): $DATA_DIR/.env"
-else
-  echo "[SKIP] $DATA_DIR/.env esiste gia (non sovrascritto)."
-fi
+copy_if_missing ".env.example" ".env"
+chmod 600 "$HERMES_DIR/.env"
+copy_if_missing "config.example.yaml" "config.yaml"
+copy_if_missing "SOUL.example.md" "SOUL.md"
 
-if [[ ! -f "$DATA_DIR/config.yaml" ]]; then
-  cp "$HERMES_DIR/config.example.yaml" "$DATA_DIR/config.yaml"
-  echo "[OK] Creata configurazione Hermes: $DATA_DIR/config.yaml"
-else
-  echo "[SKIP] $DATA_DIR/config.yaml esiste gia (non sovrascritto)."
-fi
+echo
+echo "Prossimo passo: compila hermes/.env e sostituisci {{NOME}} in hermes/SOUL.md"

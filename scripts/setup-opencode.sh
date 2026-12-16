@@ -28,6 +28,11 @@ cp "$SOURCE_FILE" "$TARGET_FILE"
 echo "[OK] Configurazione applicata in: $TARGET_FILE"
 
 if command -v opencode >/dev/null 2>&1; then
-  opencode reload >/dev/null 2>&1 || true
-  echo "[OK] Configurazione OpenCode pronta."
+  if opencode reload >/dev/null 2>&1; then
+    echo "[OK] Servizio OpenCode ricaricato con successo."
+  else
+    echo "[WARN] opencode reload fallito. La config e' stata copiata; verra' letta al prossimo avvio."
+  fi
+else
+  echo "[INFO] opencode non trovato nel PATH: config copiata, installa la CLI prima di usarla."
 fi

@@ -18,9 +18,11 @@
 secrets/
 credentials/
 
-# Configurazioni reali generate dai template (tracciamo SOLO config.example.yaml)
+# Configurazioni reali generate dai template (tracciamo SOLO i *.example)
 hermes/config.yaml
+hermes/SOUL.md
 config.yaml
+SOUL.md
 
 # Dati persistenti, memoria a lungo termine, database e log di Hermes Agent
 hermes/data/
@@ -33,6 +35,15 @@ data/
 *.sqlite3
 *.log
 logs/
+
+# Backup/archivi: possono contenere .env, auth.json, state.db e memorie.
+# Non devono MAI finire nel repo, anche se creati nella root per sbaglio.
+backups/
+hermes-backup*
+*.tar
+*.tar.gz
+*.tgz
+*.zip
 
 # File temporanei di sistema, IDE e dipendenze
 .DS_Store

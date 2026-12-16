@@ -1,177 +1,214 @@
 # Personal AI Ecosystem (OpenCode Go + OpenCode CLI + Hermes Agent)
 
-Architettura AI personale, modulare, riproducibile e **a costo fisso** (~10 $/mese + IVA su singolo abbonamento **OpenCode Go**), progettata per unire:
-1. **Ambiente di coding pesante in locale** tramite **OpenCode CLI v2** (con strategia multi-modello calibrata su benchmark e costi plafond reali, e protezione della prompt cache tramite sub-agenti).
-2. **Assistente personale 24/7** tramite **Hermes Agent** in Docker (memoria persistente a 3 livelli stile Muse, bot Telegram privato in *long-polling* con *allowlist*, approvazione comandi, cron job e ricerca web via **Tavily**), testabile in locale e migrabile 1:1 su una VPS Ubuntu protetta da **Tailscale**.
+Ecosistema AI personale, modulare, riproducibile al 100% e **a costo fisso** (~10 $/mese + IVA su un unico abbonamento **OpenCode Go**), composto da due ambienti indipendenti che condividono la stessa quota senza conflitti:
 
-> **Garanzia 100% Riproducibilità & Zero "Magia Nascosta":** l'intero progetto è composto da soli **9 file di testo in chiaro** versionati in questo repository Git. Non esiste alcuna modifica nascosta sul sistema: chiunque cloni questa cartella su un PC vergine (Windows o Linux) ed esegua in ordine i comandi di questo `README.md` ottiene esattamente lo stesso identico ecosistema funzionante. Nessun segreto, token o percorso utente hardcoded è presente nei file tracciati.
+1. **Coding locale su PC (`OpenCode CLI v2` + opzionale `OpenChamber`):** routing multi-modello calibrato sui costi reali del plafond Go e protezione della prompt cache tramite sub-agenti isolati.
+2. **Assistente personale 24/7 stile Muse (`Hermes Agent` in Docker):** memoria persistente a 3 livelli, persona italiana naturale (`SOUL.md`), bot Telegram privato in *long-polling* (zero porte aperte) con *allowlist*, consegna proattiva di briefing/cron job (`TELEGRAM_HOME_CHANNEL`), analisi foto su Telegram (`vision`), ricerca web con **Tavily** e approvazione comandi `smart`. Pronto per essere migrato 1:1 su VPS Ubuntu + Tailscale.
+
+> **100% Riproducibile & Sicuro:** tutto il progetto è contenuto nei file di testo in chiaro di questo repository. Nessuna chiave API, token, User ID o percorso utente hardcoded viene mai salvato su Git (`.gitignore` blocca `.env`, `config.yaml`, `SOUL.md` personalizzato, database e backup/archivi). Nessun modello `*-contributor*` è attivo. **Attenzione:** “niente contributor” non significa Zero Data Retention per tutti i modelli: la retention varia per modello (vedi [Step 1.4](#14-privacy-e-retention-opencode-go)).
 
 ---
 
-## Mappa Completa dei File del Repository (9 file totali)
+## Mappa Completa del Repository
 
 ```text
 ai-ecosystem/
-├── .gitignore                 # 1. Blocca segreti (.env), config locali e database/memorie (hermes/data/)
-├── README.md                  # 2. Questa guida completa passo-passo (da zero alla messa in produzione)
+├── .gitattributes                # Mantiene fine-riga Linux (LF) sugli script .sh/.yml anche da Windows
+├── .gitignore                    # Blocca segreti (.env), config locali (config.yaml, SOUL.md) e DB
+├── README.md                     # Guida completa passo-passo (da PC vergine alla verifica finale)
 ├── opencode/
-│   └── opencode.json          # 3. [Step 1] Routing modelli, sub-agenti e protezione cache (warming: false)
+│   └── opencode.json             # [Step 1] Routing modelli e sub-agenti per OpenCode CLI v2.5+ / OpenChamber
 ├── hermes/
-│   ├── docker-compose.yml     # 4. [Step 2] Stack Docker ufficiale NousResearch/hermes-agent (zero porte aperte)
-│   ├── .env.example           # 5. [Step 2] Template vuoto per le 4 chiavi segrete
-│   ├── config.example.yaml    # 6. [Step 2] Configurazione ufficiale Hermes (modelli, memoria a 3 livelli, prune, sicurezza)
-│   └── data/                  #    [NON su Git - creata dallo script] Contiene .env, config.yaml, memorie e state.db
+│   ├── docker-compose.yml        # [Step 2] Stack Docker ufficiale (volume nativo hermes_data, zero porte aperte)
+│   ├── .env.example              # [Step 2] Template vuoto per i segreti (copiato in hermes/.env)
+│   ├── config.example.yaml       # [Step 2] Template configurazione Hermes (copiato in hermes/config.yaml)
+│   └── SOUL.example.md           # [Step 2] Template personalita stile Muse (copiato in hermes/SOUL.md)
 └── scripts/
-    ├── setup-opencode.ps1     # 7. Copia opencode/opencode.json in ~/.config/opencode/ (Windows PowerShell)
-    ├── setup-opencode.sh      # 8. Copia opencode/opencode.json in ~/.config/opencode/ (Linux / macOS / WSL2)
-    ├── init-hermes.ps1        # 9a. Inizializza hermes/data/ dai template .example (Windows PowerShell)
-    └── init-hermes.sh         # 9b. Inizializza hermes/data/ dai template .example (Linux / macOS / VPS)
+    ├── setup-opencode.ps1 / .sh  # Applica opencode/opencode.json in ~/.config/opencode/
+    ├── init-hermes.ps1 / .sh     # Genera hermes/.env, config.yaml e SOUL.md dai template .example
+    └── push-hermes-config.ps1/.sh# Carica config.yaml e SOUL.md nel volume Docker e riavvia Hermes
 ```
 
-### Quickstart (Per un amico che clona questo repository su un nuovo PC)
-1. Installa **Git**, **Node.js** e **Docker** (su Windows esegui i 2 comandi dello [Step 0.2](#02-prerequisiti-software-del-sistema-operativo)).
-2. Clona il repo: `git clone <URL_DEL_TUO_REPO> ~/ai-ecosystem && cd ~/ai-ecosystem`
-3. **Coding CLI:** `npm install -g @opencode/cli` → `opencode auth login` → esegui `.\scripts\setup-opencode.ps1` (o `./scripts/setup-opencode.sh` su Linux).
-4. **Assistente Hermes:** esegui `.\scripts\init-hermes.ps1` (o `./scripts/init-hermes.sh`), inserisci le tue 4 chiavi in `hermes/data/.env`, poi `cd hermes && docker compose up -d`. Fatto!
+### Quickstart (Per replicare da zero su un altro PC o per un amico)
+1. Installa **Git**, **Node.js** e **Docker** (su Windows 11 esegui prima i 2 comandi dello [Step 0.2](#02-prerequisiti-sistema-operativo)).
+2. Clona il repo: `git clone <URL_REPO> ~/ai-ecosystem && cd ~/ai-ecosystem`
+3. **Coding CLI:** `npm install -g @opencode/cli` → `opencode auth login` → lancia `.\scripts\setup-opencode.ps1` (o `./scripts/setup-opencode.sh` su Linux).
+4. **Hermes Agent:** lancia `.\scripts\init-hermes.ps1` (o `./scripts/init-hermes.sh`), compila `hermes/.env` e il tuo nome in `hermes/SOUL.md`, avvia `cd hermes && docker compose up -d`, poi carica la config con `..\scripts\push-hermes-config.ps1` (o `../scripts/push-hermes-config.sh`).
+
+### Versioni testate
+- **OpenCode CLI:** `v2.5.1`
+- **Hermes Agent:** `v1.0.4` (immagine Docker pinnata a digest in `hermes/docker-compose.yml`)
+- **Docker Compose:** `v5.8.1`
 
 ---
 
-## Step 0 — Prerequisiti & Configurazione Account
+## Step 0 — Prerequisiti & Account OpenCode Go
 
-### 0.1 Configurazione sicura dell'abbonamento OpenCode Go
-1. Attiva l'abbonamento **OpenCode Go** su [opencode.ai](https://opencode.ai).
-2. Apri la dashboard **Impostazioni** della Console OpenCode e verifica questi 4 parametri:
-   - **Usa il saldo (`Extra Usage / Use balance`) → `Disattivato` (OFF):** garantisce matematicamente zero addebiti a consumo; al raggiungimento della soglia (5 ore, settimanale o mensile) le richieste si fermano fino al reset automatico.
-   - **Uso dei dati per l'addestramento → `OFF`:** impedisce l'uso dei tuoi prompt e del tuo codice per il training dei modelli.
-   - **Consenti modelli ospitati in Cina → `ON` consigliato per uso personale:** necessario per evitare blocchi regionali sulle build più recenti di `Kimi K3.1 Pro`, `DeepSeek V4 Pro` e `DeepSeek V4.1 Flash` (restando comunque con *addestramento OFF*).
-   - **Chiavi API → `Gestisci`:** genera una chiave API personale (verrà inserita in `hermes/data/.env` nello Step 2).
+### 0.1 Impostazioni di sicurezza su OpenCode Go
+1. Attiva il piano **OpenCode Go** su [opencode.ai](https://opencode.ai).
+2. Apri **Impostazioni** nella Console OpenCode e verifica questi 4 parametri:
+   - **Usa il saldo (`Extra Usage / Use balance`) → `Disattivato` (OFF):** garantisce matematicamente zero spese extra oltre l'abbonamento; a fine quota (5 ore, settimanale o mensile) si attende semplicemente il reset.
+   - **Uso dei dati per l'addestramento → `OFF`:** vieta l'uso di codice e chat per il training.
+   - **Consenti modelli ospitati in Cina → `ON` (per uso personale):** evita blocchi regionali sulle build aggiornate di `Kimi K3.1 Pro`, `DeepSeek V4 Pro` e `DeepSeek V4.1 Flash`.
+   - **Chiavi API → `Gestisci`:** genera una chiave API personale (servirà nello Step 2 per Hermes).
 
-### 0.2 Prerequisiti Software del Sistema Operativo
-Assicurati di avere installati:
-- **Git** (`2.40+`)
-- **Node.js** (`v20+` / `v22+` / `v26+`) con `npm`
-- **Docker**: **Docker Desktop** (su Windows 11 con backend WSL2) oppure **Docker Engine + Docker Compose plugin** (su Linux)
+### 0.2 Prerequisiti Sistema Operativo
+Installa **Git**, **Node.js (v20+)** e **Docker Desktop** (su Windows) o **Docker Engine + Compose** (su Linux).
 
-#### Preparazione specifica per Windows 11 (PowerShell)
-Su Windows 11 pulito occorre abilitare l'esecuzione degli script CLI locali (`npm`) e il motore leggero **WSL2** richiesto da Docker Desktop:
-
-1. Apri **PowerShell come Amministratore** ed esegui:
+#### Solo su Windows 11 vergine (una tantum)
+1. Apri **PowerShell come Amministratore** per sbloccare `npm` e installare il motore leggero WSL2 richiesto da Docker Desktop:
    ```powershell
    Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
    wsl --install --no-distribution
    ```
-2. **Riavvia il PC**, avvia **Docker Desktop** (attendi *Engine running*) e verifica in PowerShell standard:
+2. **Riavvia il PC**, apri **Docker Desktop** (attendi che indichi *Engine running*) e verifica in PowerShell normale:
    ```powershell
    git --version; node -v; npm -v; docker info --format "Docker Engine: {{.ServerVersion}}"; wsl --status
+   git config --global user.name "Tuo Nome"
+   git config --global user.email "tua@email.com"
    ```
 
 ---
 
-## Step 1 — Coding Pesante Locale: OpenCode CLI v2 & Routing Modelli
+## Step 1 — Coding Pesante Locale: OpenCode CLI v2 (+ OpenChamber)
 
-### 1.1 Installazione di OpenCode CLI v2
+### 1.1 Installazione e Login
 ```powershell
 cd $HOME\ai-ecosystem
-git init
 npm install -g @opencode/cli
 opencode --version
-```
-*(Nota: se hai clonato il repository con `git clone`, salta `git init`).*
-
-### 1.2 Autenticazione sicura a OpenCode Go
-```powershell
 opencode auth login
 opencode auth list
-opencode models | Select-String "opencode-go/"
 ```
 
-### 1.3 Architettura Modelli, Costi Plafond & Benchmark
+### 1.2 Strategia Modelli & Sub-Agenti (`opencode/opencode.json`)
+La configurazione è snella (nessun duplicato superfluo) e studiata per non invalidare la prompt cache e proteggere la finestra mobile di 5 ore:
 
-La configurazione in [`opencode/opencode.json`](opencode/opencode.json) incrocia i **listini live di OpenCode Go** con i **benchmark agentici (Terminal-Bench, SWE-bench Verified, LiveCodeBench, DeepSWE)**:
+| Agente | Come si usa | Modello (`opencode-go/*`) | Prezzo listino $/1M (In / Out / Cache read) | Quando usarlo |
+| :--- | :--- | :--- | :--- | :--- |
+| **`build`** + **`plan`** | Default (cambia tra i due con `Tab`) | `kimi-k3.1-pro` | `2.00` / `10.00` / **`0.20`** | Coding quotidiano e pianificazione. Usano lo **stesso modello** così il passaggio `Plan` ↔ `Build` riusa la cache già calda (-90%). |
+| **`coder-eco`** | Agente primario alternativo (`Tab`) | `deepseek-v4-pro` | **`0.66`** / **`1.98`** / **`0.022`** | Sessioni lunghe di codice/algoritmi/backend: qualità top e prezzi listino più bassi di Kimi, soprattutto su output/cache. |
+| **`@architect`** | Scrivi `@architect ...` in chat | `gemini-4-argon` | `4.00` / `20.00` / `0.20` | Escalation frontier (sola lettura) per bug difficili, architettura o analisi PDF/immagini senza sprecare output riscrivendo file interi. |
+| **`@reviewer`** / `general` | Scrivi `@reviewer ...` (o auto) | `claude-haiku-5-5` | **`0.10`** / **`0.50`** / `0.01` *(<100k)* | Code review rapida su `git diff` e sotto-task mirati sotto i 100k token. |
+| **`@worker`** | Scrivi `@worker ...` in chat | `deepseek-v4.1-flash` | `0.15` / `0.60` / **`0.003`** | Lancio test in blocco, fix errori di lint/typecheck e modifiche ripetitive. |
+| **`explore`** + `compaction` / `title` / `summary` | Automatico in background | `gpt-6-luna` | **`0.10`** / **`0.50`** / `0.01` *(fino a 272k)* | Ricerca file su grandi repository e compattazione di sessioni lunghe (>100k) a costo quasi nullo. |
 
-| Ruolo / Agente | Modello (`opencode-go/*`) | Peso Plafond (In / Out / Cache Read per 1M) | Punti di forza (Benchmark) & Quando usarlo |
-| :--- | :--- | :--- | :--- |
-| **`build`** *(Default)* + **`plan`** | `kimi-k3.1-pro` | `2.00` / `10.00` / **`0.20`** (-90% in cache) | **#1 su Terminal-Bench (~66%)**, 1M contesto/output. Orchestratore primario quotidiano. `plan` usa lo **stesso modello** di `build` così premere `Tab` da Plan a Build **mantiene calda la prompt cache**. |
-| **`coder-eco`** *(Primario alt. con `Tab`)* | `deepseek-v4-pro` | **`0.66`** / **`1.98`** / **`0.022`** | **~93.5% LiveCodeBench / Top SWE-bench**, ma pesa **3–5x meno di Kimi** (e 10x meno di Argon). Ideale per lunghe sessioni di refactoring o per risparmiare la finestra di 5h. |
-| **`@architect`** *(Sub-agente Read-Only)* | `gemini-4-argon` | `4.00` / `20.00` / `0.20` | **Frontier Google** multimodale (codice + PDF/immagini). Bloccato in **sola lettura** (`edit: deny`): diagnostica bug ostici o disegna il piano chirurgico senza sprecare `20.00`/1M riscrivendo file interi. |
-| **`@deep-logic`** *(Sub-agente)* | `deepseek-v4-pro` | `0.66` / `1.98` / `0.022` | Specialista algoritmi, concorrenza, matematica e ottimizzazione query SQL/backend complessi. |
-| **`general`** + **`@reviewer`** *(Sub-agenti)* | `claude-haiku-5-5` | **`0.10`** / **`0.50`** / `0.01` *(sotto 100k)* | **Miglior modello leggero** per precisione tool-use e code review concisa su task e `git diff` **< 100k token** (oltre 100k il peso quintuplica a `0.50 / 2.50`). |
-| **`explore`** + `compaction` / `title` / `summary` | `gpt-6-luna` | **`0.10`** / **`0.50`** / `0.01` *(piatto fino a 272k!)* | Istantaneo e **senza scalino a 100k token**: ideale per esplorare grandi repository (`explore`) e compattare sessioni da 150k–250k token (`compaction`). |
-| **`@worker`** *(Sub-agente batch)* | `deepseek-v4.1-flash` | `0.15` / `0.60` / **`0.003`** | **~75% DeepSWE v1.1**, cache read quasi gratuita (`0.003`). Perfetto per lanciare suite di test, sistemare errori di lint/typecheck e migrazioni ripetitive. |
+> **Nota `"warming": false`:** disattivato di proposito così OpenCode non invia ping automatici in background quando sei in pausa.  
+> **Uso con OpenChamber (GUI opzionale):** OpenChamber legge automaticamente `~/.config/opencode/opencode.json`. Evita solo il pulsante *"Run on Several Models"* per non moltiplicare il consumo della finestra di 5 ore.
+>
+> **Perché in OpenChamber vedi solo 3 categorie?** Sono gli agenti **primary**: `build` (sviluppo), `plan` (pianificazione) e `coder-eco`. Gli altri sono **subagenti** (`mode: subagent`) o agenti di manutenzione nascosti: `@reviewer`, `@architect`, `@worker`, `explore`, `general`, `title`, `summary`, `compaction`. Si invocano con `@...` o automaticamente, non come categorie principali. Il routing è quindi corretto: primary per la sessione, subagenti economici/isolati per sotto-task.
+>
+> **Efficienza:** i valori in tabella sono prezzi listino $/1M token, non la percentuale di allowance Go. Le allowance Go sono condivise e pesate per modello. `build`/`plan` usano lo stesso Kimi per riusare la cache; `coder-eco` usa DeepSeek V4 Pro per sessioni lunghe; i subagenti usano Haiku/Flash/Luna per task mirati. Anche Hermes segue la stessa logica: modello principale DeepSeek V4 Pro, ausiliari DeepSeek V4.1 Flash.
 
-### 1.4 Applicazione della Configurazione e Verifica
+### 1.3 Applicazione e Test
 **Windows (PowerShell):**
 ```powershell
 cd $HOME\ai-ecosystem
 .\scripts\setup-opencode.ps1
-opencode debug agents | Select-String '"id"|opencode-go/'
-opencode run "Rispondi in 2 righe confermando che sei attivo, poi chiedi al sub-agente @explore di elencare i file presenti in questa cartella."
+opencode run "Rispondi in 2 righe confermando che sei attivo, poi chiedi a @explore di elencare i file in questa cartella."
 ```
-**Linux / macOS / WSL2:**
+**Linux / macOS:**
 ```bash
-cd ~/ai-ecosystem && chmod +x scripts/setup-opencode.sh && ./scripts/setup-opencode.sh
+cd ~/ai-ecosystem && chmod +x scripts/*.sh && ./scripts/setup-opencode.sh
 ```
 
-### 1.5 Troubleshooting Step 1
-- **Errore `requires explicit opt-in` su Kimi/DeepSeek:** attiva **Consenti modelli ospitati in Cina** nelle *Impostazioni* di OpenCode Console.
-- **Fine finestra di 5 ore in giornate estreme:** usa `/models` → `opencode-go/muse-ember-1.1-free` o `opencode-go/subq-savant-1.4-free` (peso `0.00` sul plafond).
+### 1.4 Privacy e retention OpenCode Go
+OpenCode Go blocca di default gli endpoint paid che addestrano sui tuoi dati, ma la **retention** varia per modello. Nel routing attuale:
+- **Kimi K3.1 Pro / DeepSeek V4 Pro / DeepSeek V4.1 Flash:** 0 giorni di retention (l’accordo ZDR DeepSeek è rinnovato mensilmente).
+- **GPT-6 Luna / Claude Haiku 5.5:** retention fino a **30 giorni** per abuse monitoring.
+- **Gemini 4 Argon:** retention fino a **55 giorni** per abuse monitoring.
+- Nessun modello `*-contributor*` è attivo: i contributor possono addestrare sui prompt.
+
+Per dati sensibili, preferisci Kimi/DeepSeek o verifica la pagina privacy della Console OpenCode. Le impostazioni regionali/privacy del workspace possono abilitare o bloccare specifici endpoint.
 
 ---
 
-## Step 2 — Assistente Personale: Hermes Agent in Docker + Telegram + Tavily
+## Step 2 — Assistente Personale 24/7 Stile Muse: Hermes Agent in Docker
 
 Configurazione 100% conforme alla documentazione ufficiale di [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent):
-- **Zero conflitti con OpenCode CLI:** i due strumenti sono completamente isolati (OpenCode CLI vive sul sistema host, Hermes vive in Docker) e inviano ciascuno il proprio header `x-opencode-session` separato: le rispettive prompt cache sui server di OpenCode Go non interferiscono mai tra loro.
-- **Ottimizzazione Plafond & Compressione 1M-Context:** Hermes usa **`deepseek-v4-pro`** (tool-calling nativo, 1/5 del peso di Kimi K3.1 Pro) come modello principale e **`deepseek-v4.1-flash`** per tutti i modelli ausiliari. Inoltre imposta `threshold_tokens: 120000` e `proactive_prune_tokens: 48000` per ripulire automaticamente i vecchi estratti web pesanti senza lasciar gonfiare la chat Telegram fino a 500k token.
-- **Memoria Persistente a 3 Livelli (Stile Muse):**
-  1. **Core Memory sempre attiva (`MEMORY.md` + `USER.md` in `hermes/data/memories/`):** iniettata in ogni messaggio (ampliata a `6000` + `3000` caratteri ≈ 3.200 token per ricordare stabilmente profilo, progetti e preferenze).
-  2. **Archivio Storico Illimitato (`hermes/data/state.db` con indice `FTS5`):** salva *tutte* le conversazioni passate senza limite di caratteri; Hermes le interroga al bisogno col tool nativo `session_search`.
-  3. **Memoria Procedurale (`hermes/data/skills/`):** salva procedure riutilizzabili apprese risolvendo task complessi.
-- **Sicurezza Zero-Port & UX Telegram:** container non-root (`UID 10000`), nessuna porta aperta, allowlist rigida su `TELEGRAM_ALLOWED_USERS`, `approvals.mode: "smart"` (`cron_mode: "deny"`), indicatori live dei tool su Telegram con auto-pulizia (`cleanup_progress: true`).
+- **Volume Docker nativo (`hermes_data`):** salva database SQLite (`WAL`), memorie (`MEMORY.md`, `USER.md`), cron e skills direttamente nel filesystem Linux nativo di Docker. Questo evita gli errori di permessi/SQLite (`readonly database`) tipici delle cartelle Windows condivise (`virtiofs`) e funziona **identico al 100%** sia su Windows sia sulla futura VPS Ubuntu.
+- **Risparmio Plafond & Foto su Telegram:** usa `deepseek-v4-pro` come modello principale (prezzi listino inferiori a Kimi) e `deepseek-v4.1-flash` per i task ausiliari LLM (compressione, titoli, vision, approvazioni smart, background review). L’analisi delle **foto inviate su Telegram** usa `auxiliary.vision`. **Tavily** fornisce ricerca ed estrazione pagina; `web_extract` è deterministico e non usa un LLM ausiliario, così come `session_search` è FTS5/on-demand.
+- **Esperienza stile Muse:**
+  - `SOUL.md` imposta un tono italiano naturale, diretto e senza frasi robotiche.
+  - **Memoria a 3 livelli:** scheda profilo sempre attiva (`6000` + `3000` caratteri), archivio storico infinito di tutte le chat passate (`state.db` con ricerca `FTS5` via `session_search`) e memoria procedurale (`skills/`).
+  - **Proattività (`TELEGRAM_HOME_CHANNEL`):** permette a Hermes di inviarti spontaneamente su Telegram promemoria, sveglie e briefing mattutini programmati coi cron job.
+  - **Sicurezza Muse-like:** mantiene capacità complete (terminal, file, code execution, delegation, web, vision, cron, skills) ma aggiunge `approvals.deny` anti-leak/push, redaction di segreti/telefoni, allowlist Telegram e immagine Docker pinnata. Non rimuove le capacità dell’assistente: le protegge.
 
-### 2.1 Recupera le 4 credenziali necessarie
-1. **`OPENCODE_GO_API_KEY`**: dalla dashboard [opencode.ai](https://opencode.ai) → *Impostazioni → Chiavi API → Gestisci*.
-2. **`TELEGRAM_BOT_TOKEN`**: su Telegram scrivi `/newbot` a **[@BotFather](https://t.me/BotFather)** e copia l'HTTP API Token.
-3. **`TELEGRAM_ALLOWED_USERS`**: su Telegram scrivi `/start` a **[@userinfobot](https://t.me/userinfobot)** e copia **solo il numero** alla voce **`Id:`** (es. `123456789`).
+### 2.1 Prepara i 4 valori per `hermes/.env`
+1. **`OPENCODE_GO_API_KEY`**: da [opencode.ai](https://opencode.ai) → *Impostazioni → Chiavi API → Gestisci*.
+2. **`TELEGRAM_BOT_TOKEN`**: su Telegram scrivi `/newbot` a **[@BotFather](https://t.me/BotFather)**.
+3. **`TELEGRAM_ALLOWED_USERS`** e **`TELEGRAM_HOME_CHANNEL`**: su Telegram scrivi `/start` a **[@userinfobot](https://t.me/userinfobot)**, copia il numero `Id:` (solo cifre) e inseriscilo in **entrambe** le righe.
 4. **`TAVILY_API_KEY`**: registrati gratis (senza carta, 1.000 ricerche/mese) su [app.tavily.com](https://app.tavily.com) e copia la chiave `tvly-...`.
 
-### 2.2 Inizializza la cartella dati locale e compila `.env`
+### 2.2 Inizializza i file locali, avvia Docker e carica la configurazione
+
 **Su Windows (PowerShell):**
 ```powershell
 cd $HOME\ai-ecosystem
 .\scripts\init-hermes.ps1
-notepad .\hermes\data\.env
+notepad .\hermes\.env
+notepad .\hermes\SOUL.md
 ```
-**Su Linux / macOS / VPS:**
-```bash
-cd ~/ai-ecosystem
-chmod +x scripts/init-hermes.sh
-./scripts/init-hermes.sh
-nano hermes/data/.env
-```
-Incolla i 4 valori reali dentro `hermes/data/.env` (senza virgolette), salva e chiudi.
+*(Compila i valori in `.env`, metti il tuo nome al posto di `{{NOME}}` in `SOUL.md`, salva e chiudi).*
 
-### 2.3 Avvio del Container Docker e Verifica (`hermes doctor`)
+Avvia il container e carica `config.yaml` + `SOUL.md` nel volume:
 ```powershell
 cd $HOME\ai-ecosystem\hermes
 docker compose up -d
-docker compose ps
-docker compose logs --tail=40
-docker exec -it hermes-gateway hermes doctor
+cd $HOME\ai-ecosystem
+.\scripts\push-hermes-config.ps1
 ```
 
-### 2.4 Test dal vivo su Telegram
-Apri su Telegram la chat col tuo nuovo bot, premi **Avvia** (`/start`) e prova:
-1. **Stato e Modello:** invia `/status` (puoi passare a Kimi in qualsiasi momento con `/model opencode-go/kimi-k3.1-pro` e tornare a DeepSeek con `/model opencode-go/deepseek-v4-pro`).
-2. **Memoria a lungo termine:** scrivi *"Ricordati nella tua memoria che mi chiamo [Tuo Nome], programmo su un HP Omen con RTX 5060 e preferisco risposte tecniche concise in italiano."*
-3. **Ricerca Web (Tavily):** scrivi *"Fai una ricerca web sulle ultime novità di oggi nel mondo AI e fammi un riassunto in 3 punti con le fonti."*
+**Su Linux / VPS:**
+```bash
+cd ~/ai-ecosystem
+chmod +x scripts/*.sh
+./scripts/init-hermes.sh
+nano hermes/.env && nano hermes/SOUL.md
+(cd hermes && docker compose up -d)
+./scripts/push-hermes-config.sh
+```
 
-### 2.5 Troubleshooting Step 2
-- **Il bot Telegram non risponde:** controlla `docker compose logs --tail=50`. Se vedi `Unauthorized user` verifica di aver inserito l'ID numerico (non lo `@username`) in `TELEGRAM_ALLOWED_USERS`, poi `docker compose restart`.
-- **Applicare aggiornamenti di `config.example.yaml` a un `hermes/data/config.yaml` già creato:** copia nuovamente il file e riavvia il gateway (`Copy-Item .\hermes\config.example.yaml .\hermes\data\config.yaml -Force; cd .\hermes; docker compose restart`).
-- **Aggiornare l'immagine di Hermes:** `cd hermes && docker compose pull && docker compose up -d`.
+### 2.3 Comandi di Verifica e Test su Telegram
+Controlla lo stato del container e la diagnostica interna:
+```powershell
+docker logs hermes-gateway --tail=30
+docker exec -it hermes-gateway hermes doctor
+```
+Poi apri il tuo bot su Telegram, premi **Avvia** (`/start`) e prova:
+1. **Memoria:** *"Ricordati che mi chiamo [Nome], programmo su un HP Omen con RTX 5060 e lavoro sui miei progetti personali."*
+2. **Ricerca Web (Tavily):** *"Cerca sul web le 3 notizie tech più importanti di oggi e riassumimele coi link."*
+3. **Proattività / Promemoria (Cron):** *"Imposta un promemoria tra 2 minuti per dirmi di bere un bicchiere d'acqua."*
+4. **Cambio modello al volo (opzionale):** `/status` per vedere il modello attivo, `/model opencode-go:kimi-k3.1-pro` per passare a Kimi e `/model opencode-go:deepseek-v4-pro` per tornare a DeepSeek.
+
+### 2.4 Manutenzione, Uso Quotidiano, Backup e Troubleshooting
+- **Hai modificato `hermes/config.yaml` o `hermes/SOUL.md`?** Lancia `.\scripts\push-hermes-config.ps1` (su Linux `./scripts/push-hermes-config.sh`). *(Nota: `protected_instruction_files: true` è una difesa aggiuntiva, non un sandbox assoluto; la sicurezza reale dipende anche da allowlist Telegram, `approvals.deny`, redaction e isolamento Docker. `MEMORY.md`, `USER.md`, `state.db`, `cron/` e `skills/` vengono aggiornati automaticamente da Hermes dentro il volume `hermes_data`).*
+- **Hai modificato `hermes/.env` (chiavi/token)?** Lancia `cd hermes; docker compose up -d` (le memorie nel volume `hermes_data` restano intatte).
+- **Hai modificato `opencode/opencode.json`?** Lancia `.\scripts\setup-opencode.ps1`.
+- **Leggere in qualsiasi momento cosa ha salvato Hermes nella tua memoria (`USER.md` e `MEMORY.md`):**
+  ```powershell
+  docker exec hermes-gateway sh -c "cat /opt/data/memories/USER.md /opt/data/memories/MEMORY.md"
+  ```
+- **Esportare un backup completo di memorie, sessioni e cron (pronto da spostare sulla VPS):** il backup contiene anche `.env`, `auth.json` e `state.db`: **non salvarlo nel repo e non condividerlo**.
+  **Windows (PowerShell):**
+  ```powershell
+  $BackupDir = Join-Path $HOME "hermes-backups"
+  New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+  docker run --rm -v hermes_data:/data -v "${BackupDir}:/backup" alpine:3.22 tar czf /backup/hermes-backup.tar.gz -C /data .
+  ```
+  **Linux / macOS:**
+  ```bash
+  mkdir -p "$HOME/hermes-backups"
+  docker run --rm -v hermes_data:/data -v "$HOME/hermes-backups:/backup" alpine:3.22 tar czf /backup/hermes-backup.tar.gz -C /data .
+  ```
+- **Migrazione dal vecchio bind-mount `hermes/data/`:** se avevi già dati nella cartella Windows/Linux `hermes/data/`, il nuovo volume nativo `hermes_data` parte vuoto. Prima del primo avvio copia i dati nel volume, ad esempio:
+  ```powershell
+  docker run --rm -v hermes_data:/data -v "${PWD}\hermes\data:/old" alpine:3.22 sh -c "cp -a /old/. /data/"
+  ```
+  Su Linux usa `-v "$PWD/hermes/data:/old"`. Poi avvia `docker compose up -d` e verifica memorie/sessioni.
+- **Nota messaggi vocali su Telegram:** i modelli testuali/vision inclusi in OpenCode Go non offrono un endpoint Whisper di trascrizione audio (`STT`). Testo, foto/screenshot, file, link web e cron funzionano tutti nativamente a costo zero; per dettare a voce su Telegram puoi usare il microfono di dettatura integrato nella tastiera iOS/Android.
 
 ---
 
 ## Step 3 — Migrazione VPS 24/7 & PWA Privata su Tailscale
-*(Pianificato — da eseguire solo su richiesta).*
+*(Pianificato — verrà eseguito e documentato qui su tua richiesta).*

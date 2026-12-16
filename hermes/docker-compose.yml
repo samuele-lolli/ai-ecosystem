@@ -1,22 +1,32 @@
 # ==============================================================================
-# Hermes Agent (Nous Research) - Stack Docker ufficiale
-# Compatibile al 100% sia con Windows Docker Desktop sia con VPS Linux Ubuntu
+# Hermes Agent (Nous Research) - Stack Docker
+# Identico su Windows (Docker Desktop) e Linux/VPS.
 # ==============================================================================
 services:
   gateway:
-    image: nousresearch/hermes-agent:latest
+    # Pin riproducibile: digest verificato dell'immagine stabile testata (Hermes v1.0.4).
+    # Per aggiornare: docker pull nousresearch/hermes-agent:latest, verificare hermes --version,
+    # poi sostituire il digest con quello nuovo e riavviare.
+    image: nousresearch/hermes-agent@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
     container_name: hermes-gateway
     restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    # Segreti letti da hermes/.env (ignorato da Git) e passati come variabili d'ambiente.
+    env_file: ./.env
     volumes:
-      # Tutto lo stato persistente (.env, config.yaml, memorie, database sessioni, skills)
-      # vive in hermes/data/ (ignorata da Git) -> mappata sul path ufficiale /opt/data
-      - ./data:/opt/data
+      # Volume Docker gestito (NON una cartella Windows): evita l'errore
+      # "attempt to write a readonly database" dei bind-mount virtiofs su Windows
+      # e funziona identico sulla VPS. Contiene memorie, sessioni, cron, skills.
+      - hermes_data:/opt/data
     environment:
-      - HERMES_UID=${HERMES_UID:-10000}
-      - HERMES_GID=${HERMES_GID:-10000}
-      - TZ=${TZ:-Europe/Rome}
-    # Sicurezza Step 2: NESSUNA porta di rete aperta verso l'esterno.
-    # Il bot Telegram funziona in Long-Polling (solo connessioni HTTPS in uscita).
-    # (Nello Step 3 abiliteremo 127.0.0.1:8642:8642 per la PWA su rete privata Tailscale).
+      - HERMES_UID=10000
+      - HERMES_GID=10000
+    # Nessuna porta esposta: Telegram lavora in long-polling (solo traffico in uscita).
     mem_limit: 2g
     command: ["gateway", "run"]
+
+volumes:
+  hermes_data:
+    name: hermes_data

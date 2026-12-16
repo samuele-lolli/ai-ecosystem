@@ -1,33 +1,31 @@
 # ==============================================================================
-# Inizializza la cartella dati locale di Hermes Agent (Windows PowerShell)
-# Copia i template .example in hermes/data/ senza mai sovrascrivere file esistenti
+# Prepara i file locali di Hermes (Windows PowerShell).
+# Non sovrascrive mai file esistenti.
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 
-$RepoRoot   = Split-Path -Parent $PSScriptRoot
-$HermesDir  = Join-Path $RepoRoot "hermes"
-$DataDir    = Join-Path $HermesDir "data"
+$HermesDir = Join-Path (Split-Path -Parent $PSScriptRoot) "hermes"
 
-$EnvExample = Join-Path $HermesDir ".env.example"
-$CfgExample = Join-Path $HermesDir "config.example.yaml"
-$EnvTarget  = Join-Path $DataDir ".env"
-$CfgTarget  = Join-Path $DataDir "config.yaml"
+$pairs = @(
+    @(".env.example",        ".env"),
+    @("config.example.yaml", "config.yaml"),
+    @("SOUL.example.md",     "SOUL.md")
+)
 
-if (-not (Test-Path $DataDir)) {
-    New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
-    Write-Host "[OK] Creata cartella dati locale (ignorata da Git): $DataDir" -ForegroundColor Green
+foreach ($p in $pairs) {
+    $src = Join-Path $HermesDir $p[0]
+    $dst = Join-Path $HermesDir $p[1]
+    if (Test-Path $dst) {
+        Write-Host "[SKIP] $($p[1]) esiste gia" -ForegroundColor Yellow
+    } else {
+        if (-not (Test-Path $src)) { throw "Template mancante: $src" }
+        Copy-Item $src $dst
+        if ($p[1] -eq ".env") {
+            icacls $dst /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(R,W)" | Out-Null
+            if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] ACL .env non ristrette; il file resta nel profilo utente." -ForegroundColor Yellow }
+        }
+        Write-Host "[OK] Creato hermes\$($p[1])" -ForegroundColor Green
+    }
 }
 
-if (-not (Test-Path $EnvTarget)) {
-    Copy-Item -Path $EnvExample -Destination $EnvTarget
-    Write-Host "[OK] Creato file segreti da compilare: $EnvTarget" -ForegroundColor Green
-} else {
-    Write-Host "[SKIP] $EnvTarget esiste gia (non sovrascritto)." -ForegroundColor Yellow
-}
-
-if (-not (Test-Path $CfgTarget)) {
-    Copy-Item -Path $CfgExample -Destination $CfgTarget
-    Write-Host "[OK] Creata configurazione Hermes: $CfgTarget" -ForegroundColor Green
-} else {
-    Write-Host "[SKIP] $CfgTarget esiste gia (non sovrascritto)." -ForegroundColor Yellow
-}
+Write-Host "`nProssimo passo: compila hermes\.env e sostituisci {{NOME}} in hermes\SOUL.md" -ForegroundColor Cyan

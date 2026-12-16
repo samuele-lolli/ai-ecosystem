@@ -1,19 +1,19 @@
 # ==============================================================================
 # Hermes Agent - Configurazione Ufficiale Ottimizzata (NousResearch/hermes-agent)
-# Lo script init-hermes copia questo file in hermes/data/config.yaml
+# init-hermes copia questo file in hermes/config.yaml (ignorato da Git);
+# push-hermes-config lo carica nel container.
 # ==============================================================================
 
-# Su Docker Desktop (Windows bind-mount) "delete" evita blocchi SQLite su file condivisi.
-# Quando migreremo sulla VPS Linux nativa (Step 3), potremo impostarlo su "wal".
+# Volume Docker nativo (ext4): WAL e' il default consigliato da Hermes.
 database:
-  journal_mode: "delete"
+  journal_mode: "wal"
 
 # ------------------------------------------------------------------------------
 # 1. Modello Principale (Tool Calling nativo + Header affinita cache x-opencode-session)
 # ------------------------------------------------------------------------------
-# DeepSeek V4 Pro (1.6T MoE, tool-calling nativo): qualita flagship ma consuma
-# ~5x meno plafond di Kimi K3.1 Pro, lasciando libera la finestra di 5h per il coding sul PC.
-# (Su Telegram puoi cambiare modello in ogni momento con: /model opencode-go/kimi-k3.1-pro)
+# DeepSeek V4 Pro (tool-calling nativo): qualita flagship e prezzi listino inferiori
+# a Kimi K3.1 Pro, soprattutto su output/cache. Le allowance Go sono condivise e pesate.
+# (Su Telegram puoi cambiare modello in ogni momento con: /model opencode-go:kimi-k3.1-pro)
 model:
   provider: "opencode-go"
   default: "deepseek-v4-pro"
@@ -22,15 +22,17 @@ agent:
   reasoning_effort: "medium"
 
 # ------------------------------------------------------------------------------
-# 2. Modelli Ausiliari di Sfondo (Memoria, Titoli, Compressione, Estrazione Web)
+# 2. Modelli Ausiliari LLM (Compressione, Titoli, Vision, Approvazioni, Background Review)
 # ------------------------------------------------------------------------------
-# Tutti i lavori automatici dietro le quinte usano DeepSeek V4.1 Flash (cache read 0.003/1M).
+# I task ausiliari LLM usano DeepSeek V4.1 Flash (cache read 0.003/1M).
+# web_extract e session_search non usano un LLM ausiliario.
 auxiliary:
   compression:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
-  web_extract:
+  # Smart approvals: il classificatore di rischio usa Flash, non il modello principale.
+  approval:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
@@ -39,15 +41,15 @@ auxiliary:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
-  session_search:
-    provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
-    reasoning_effort: "low"
+  # web_extract e session_search non usano un LLM ausiliario nelle versioni attuali:
+  # eventuali blocchi auxiliary.web_extract / auxiliary.session_search vengono ignorati.
   background_review:
     enabled: true
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
+  # deepseek-v4-pro accetta solo testo: le foto inviate su Telegram vengono
+  # analizzate da questo modello ausiliario (deepseek-v4.1-flash legge immagini).
   vision:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
@@ -108,11 +110,32 @@ approvals:
   timeout: 300
   cron_mode: "deny"
   unattended_mode: "deny"
+  # Hardening Muse-like: manteniamo terminal/file/code_execution/delegation,
+  # ma blocchiamo in modo incondizionato leak di segreti e push non richiesti.
+  deny:
+    - 'git push*'
+    - '*git push*'
+    - '*printenv*'
+    - '*cat *.env*'
+    - '*type *.env*'
+    - '*Get-Content *.env*'
+    - '*OPENCODE_GO_API_KEY*'
+    - '*TELEGRAM_BOT_TOKEN*'
+    - '*TAVILY_API_KEY*'
+    - '*/opt/data/.env*'
+    - '*/opt/data/auth.json*'
+    - '*curl*|*sh*'
+    - '*wget*|*sh*'
 
 security:
   allow_private_urls: false
   protected_instruction_files: true
+  redact_secrets: true
+  redact_phone_numbers: true
 
-# Strumenti attivi su Telegram (escluso solo il browser Chromium headless per restare a ~300 MB RAM)
+# Strumenti attivi su Telegram: preset completo stile Muse (memoria, storico, web Tavily,
+# foto, cron, skills, terminal/file/code_execution/delegation). Esclude solo il browser
+# Chromium pesante per restare leggero. La sicurezza e' gestita da approvals.deny,
+# redaction e allowlist, non rimuovendo le capacita' dell'assistente.
 platform_toolsets:
-  telegram: [web, terminal, file, vision, skills, todo, cronjob, messaging]
+  telegram: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution]

@@ -27,9 +27,13 @@ if (Test-Path $TargetFile) {
 Copy-Item -Path $SourceFile -Destination $TargetFile -Force
 Write-Host "[OK] Configurazione applicata in: $TargetFile" -ForegroundColor Green
 
-try {
+if (Get-Command opencode -ErrorAction SilentlyContinue) {
     opencode reload | Out-Null
-    Write-Host "[OK] Servizio OpenCode ricaricato con successo." -ForegroundColor Green
-} catch {
-    Write-Host "[INFO] Nessun server OpenCode in background da ricaricare (verra avviato alla prossima esecuzione)." -ForegroundColor Cyan
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "[OK] Servizio OpenCode ricaricato con successo." -ForegroundColor Green
+    } else {
+        Write-Host "[WARN] opencode reload ha restituito exit code $LASTEXITCODE. La config e' stata copiata; verra' letta al prossimo avvio." -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "[INFO] opencode non trovato nel PATH: config copiata, installa la CLI prima di usarla." -ForegroundColor Cyan
 }
