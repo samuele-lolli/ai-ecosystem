@@ -23,6 +23,10 @@ services:
     environment:
       - HERMES_UID=10000
       - HERMES_GID=10000
+      # HOME persistente: gh e credenziali CLI devono vivere nel volume, non in /root.
+      - HOME=/opt/data/home
+      # Include gli strumenti CLI installati nel volume (es. gh per GitHub).
+      - PATH=/opt/data/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     # Nessuna porta esposta: Telegram lavora in long-polling (solo traffico in uscita).
     mem_limit: 2g
     command: ["gateway", "run"]

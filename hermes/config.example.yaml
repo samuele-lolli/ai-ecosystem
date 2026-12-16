@@ -110,11 +110,14 @@ approvals:
   timeout: 300
   cron_mode: "deny"
   unattended_mode: "deny"
-  # Hardening Muse-like: manteniamo terminal/file/code_execution/delegation,
-  # ma blocchiamo in modo incondizionato leak di segreti e push non richiesti.
+  # Hardening: terminal/file/code_execution/delegation restano attivi.
+  # Anti-leak incondizionato; solo force-push bloccato. Push normali: consentiti
+  # in chat attended (smart); cron/unattended restano deny.
   deny:
-    - 'git push*'
-    - '*git push*'
+    - 'git push --force*'
+    - 'git push*--force*'
+    - 'git push --mirror*'
+    - 'git push*--mirror*'
     - '*printenv*'
     - '*cat *.env*'
     - '*type *.env*'
@@ -135,7 +138,7 @@ security:
 
 # Strumenti attivi su Telegram: preset completo stile Muse (memoria, storico, web Tavily,
 # foto, cron, skills, terminal/file/code_execution/delegation). Esclude solo il browser
-# Chromium pesante per restare leggero. La sicurezza e' gestita da approvals.deny,
-# redaction e allowlist, non rimuovendo le capacita' dell'assistente.
+# Chromium pesante per restare leggero. Sicurezza: approvals.deny, redaction e allowlist.
+# Push normali consentiti in attended chat; force-push/mirror sempre bloccati.
 platform_toolsets:
   telegram: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution]
