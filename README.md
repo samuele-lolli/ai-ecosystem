@@ -31,7 +31,8 @@ ai-ecosystem/
 
 ### Quickstart (Per replicare da zero su un altro PC o per un amico)
 1. Installa **Git**, **Node.js** e **Docker** (su Windows 11 esegui prima i 2 comandi dello [Step 0.2](#02-prerequisiti-sistema-operativo)).
-2. Clona il repo: `git clone <URL_REPO> ~/ai-ecosystem && cd ~/ai-ecosystem`
+2. Clona il repo: `git clone https://github.com/samuele-lolli/ai-ecosystem.git ~/ai-ecosystem && cd ~/ai-ecosystem`  
+   Su Windows PowerShell: `git clone https://github.com/samuele-lolli/ai-ecosystem.git $HOME\ai-ecosystem; cd $HOME\ai-ecosystem`
 3. **Coding CLI:** `npm install -g @opencode/cli` → `opencode auth login` → lancia `.\scripts\setup-opencode.ps1` (o `./scripts/setup-opencode.sh` su Linux).
 4. **Hermes Agent:** lancia `.\scripts\init-hermes.ps1` (o `./scripts/init-hermes.sh`), compila `hermes/.env` e il tuo nome in `hermes/SOUL.md`, avvia `cd hermes && docker compose up -d`, poi carica la config con `..\scripts\push-hermes-config.ps1` (o `../scripts/push-hermes-config.sh`).
 
