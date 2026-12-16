@@ -1,0 +1,105 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode-go/kimi-k3.1-pro",
+  "default_agent": "build",
+  "warming": false,
+  "compaction": {
+    "auto": true,
+    "background": true
+  },
+  "agents": {
+    "build": {
+      "model": "opencode-go/kimi-k3.1-pro"
+    },
+    "plan": {
+      "model": "opencode-go/kimi-k3.1-pro"
+    },
+    "coder-eco": {
+      "mode": "primary",
+      "model": "opencode-go/deepseek-v4-pro",
+      "color": "#10B981",
+      "description": "Agente primario ad alta efficienza (DeepSeek V4 Pro): ideale per lunghe sessioni di refactoring, backend/algoritmi e risparmio 3x-5x della finestra di 5h."
+    },
+    "explore": {
+      "model": "opencode-go/gpt-6-luna"
+    },
+    "general": {
+      "model": "opencode-go/claude-haiku-5-5"
+    },
+    "worker": {
+      "mode": "subagent",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "color": "#3B82F6",
+      "description": "Sub-agente operativo ad alto volume per esecuzione test, fix di lint/typecheck e modifiche ripetitive su molti file.",
+      "system": "Sei un sub-agente esecutivo rapido e concreto. Esegui test, correzioni di build/lint o refactoring ripetitivi sui file richiesti, verifica il risultato con comandi mirati, non lasciare file temporanei di test e restituisci un riepilogo sintetico.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "ask" },
+        { "action": "read", "resource": "*.env.*", "effect": "ask" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "question", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "browser", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "reviewer": {
+      "mode": "subagent",
+      "model": "opencode-go/claude-haiku-5-5",
+      "color": "#F59E0B",
+      "description": "Sub-agente read-only rapido per code review, analisi git diff, ricerca bug e audit di sicurezza (<100k token).",
+      "system": "Sei un Senior Code & Security Reviewer in sola lettura. Analizza diff e codice sorgente cercando bug logici, regressioni, problemi di sicurezza e violazioni architetturali. Non modificare mai alcun file: restituisci solo rilievi concreti ordinati per gravita (Critico, Alto, Medio) indicando file e righe.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "ask" },
+        { "action": "read", "resource": "*.env.*", "effect": "ask" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "question", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "browser", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "deep-logic": {
+      "mode": "subagent",
+      "model": "opencode-go/deepseek-v4-pro",
+      "color": "#06B6D4",
+      "description": "Sub-agente specializzato in algoritmi complessi, concorrenza, matematica e ottimizzazione query SQL/database a basso consumo di plafond.",
+      "system": "Sei uno specialista di algoritmi, strutture dati, concorrenza e ottimizzazione backend/SQL. Risolvi il task assegnato con rigore tecnico e codice pulito, minimale e verificato.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "ask" },
+        { "action": "read", "resource": "*.env.*", "effect": "ask" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "question", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "browser", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "architect": {
+      "mode": "subagent",
+      "model": "opencode-go/gemini-4-argon",
+      "color": "#8B5CF6",
+      "description": "Escalation frontier (Gemini 4 Argon, sola lettura) per decisioni architetturali critiche, bug cross-sistema ostici o analisi multimodale.",
+      "system": "Sei un Principal Systems & Software Architect invocato in escalation sui problemi piu complessi. Opera esclusivamente in sola lettura: individua la causa radice o progetta l'architettura ottimale e restituisci un piano d'implementazione chirurgico, chiaro e verificabile per l'agente principale.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "ask" },
+        { "action": "read", "resource": "*.env.*", "effect": "ask" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "question", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "browser", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "title": {
+      "model": "opencode-go/gpt-6-luna"
+    },
+    "summary": {
+      "model": "opencode-go/gpt-6-luna"
+    },
+    "compaction": {
+      "model": "opencode-go/gpt-6-luna"
+    }
+  }
+}

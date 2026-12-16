@@ -1,0 +1,46 @@
+# ==============================================================================
+# AI Ecosystem - Regole rigorose anti-leak (Segreti, Dati locali, Cache)
+# ==============================================================================
+
+# Variabili d'ambiente e segreti (tracciamo SOLO i file *.example)
+.env
+*.env
+.env.*
+!.env.example
+!*.env.example
+
+# Chiavi, token, certificati e file di autenticazione
+*auth.json
+*.key
+*.pem
+*.crt
+*.p12
+secrets/
+credentials/
+
+# Configurazioni reali generate dai template (tracciamo SOLO config.example.yaml)
+hermes/config.yaml
+config.yaml
+
+# Dati persistenti, memoria a lungo termine, database e log di Hermes Agent
+hermes/data/
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+# File temporanei di sistema, IDE e dipendenze
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+node_modules/
+__pycache__/
+*.tmp
+*.bak

@@ -1,0 +1,22 @@
+# ==============================================================================
+# Hermes Agent (Nous Research) - Stack Docker ufficiale
+# Compatibile al 100% sia con Windows Docker Desktop sia con VPS Linux Ubuntu
+# ==============================================================================
+services:
+  gateway:
+    image: nousresearch/hermes-agent:latest
+    container_name: hermes-gateway
+    restart: unless-stopped
+    volumes:
+      # Tutto lo stato persistente (.env, config.yaml, memorie, database sessioni, skills)
+      # vive in hermes/data/ (ignorata da Git) -> mappata sul path ufficiale /opt/data
+      - ./data:/opt/data
+    environment:
+      - HERMES_UID=${HERMES_UID:-10000}
+      - HERMES_GID=${HERMES_GID:-10000}
+      - TZ=${TZ:-Europe/Rome}
+    # Sicurezza Step 2: NESSUNA porta di rete aperta verso l'esterno.
+    # Il bot Telegram funziona in Long-Polling (solo connessioni HTTPS in uscita).
+    # (Nello Step 3 abiliteremo 127.0.0.1:8642:8642 per la PWA su rete privata Tailscale).
+    mem_limit: 2g
+    command: ["gateway", "run"]
