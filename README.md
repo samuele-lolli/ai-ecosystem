@@ -1,11 +1,11 @@
 # Personal AI Ecosystem (OpenCode Go + OpenCode CLI + Hermes Agent)
 
-Ecosistema AI personale, modulare, riproducibile al 100% e **a costo fisso** (~10 $/mese + IVA su un unico abbonamento **OpenCode Go**), composto da due ambienti indipendenti che condividono la stessa quota senza conflitti:
+Ecosistema AI personale, modulare e riproducibile da template, con una configurazione a costo prevedibile usando l’abbonamento **OpenCode Go** (~10 $/mese + IVA per il piano Go; disponibilità e limiti dipendono dal piano e dalle impostazioni dell’account), composto da due ambienti indipendenti:
 
 1. **Coding locale su PC (`OpenCode CLI v2` + opzionale `OpenChamber`):** routing multi-modello calibrato sui costi reali del plafond Go e protezione della prompt cache tramite sub-agenti isolati.
-2. **Assistente personale 24/7 stile Muse (`Hermes Agent` in Docker):** memoria persistente a 3 livelli, persona italiana naturale (`SOUL.md`), bot Telegram privato in *long-polling* (zero porte aperte) con *allowlist*, consegna proattiva di briefing/cron job (`TELEGRAM_HOME_CHANNEL`), analisi foto su Telegram (`vision`), ricerca web con **Tavily** e approvazione comandi `smart`. Pronto per essere migrato 1:1 su VPS Ubuntu + Tailscale.
+2. **Assistente personale 24/7 ispirato ad alcune funzioni di Muse (`Hermes Agent` in Docker):** memoria persistente a 3 livelli, persona italiana (`SOUL.md`), bot Telegram privato in *long-polling* (nessuna porta pubblicata) con *allowlist*, briefing/cron proattivi (`TELEGRAM_HOME_CHANNEL`), analisi foto (`vision`), ricerca web con **Tavily** e approvazione comandi `smart`. La migrazione VPS/Tailscale è futura e non è inclusa né testata in questa fase.
 
-> **100% Riproducibile & Sicuro:** tutto il progetto è contenuto nei file di testo in chiaro di questo repository. Nessuna chiave API, token, User ID o percorso utente hardcoded viene mai salvato su Git (`.gitignore` blocca `.env`, `config.yaml`, `SOUL.md` personalizzato, database e backup/archivi). Nessun modello `*-contributor*` è attivo. **Attenzione:** “niente contributor” non significa Zero Data Retention per tutti i modelli: la retention varia per modello (vedi [Step 1.4](#14-privacy-e-retention-opencode-go)).
+> **Configurazione riproducibile, credenziali personali:** il repository contiene template e script, non account o chiavi. Per completare l’installazione ogni utente deve avere i propri account e inserire le proprie credenziali nei file locali ignorati da Git. Nessuna chiave API, token, User ID o percorso utente viene salvato intenzionalmente su Git (`.gitignore` blocca `.env`, `config.yaml`, `SOUL.md` personalizzato, database e backup/archivi). Nessun modello `*-contributor*` è attivo. **Attenzione:** “niente contributor” non significa Zero Data Retention per tutti i modelli: la retention varia per modello (vedi [Step 1.4](#14-privacy-e-retention-opencode-go)).
 
 ---
 
@@ -29,12 +29,14 @@ ai-ecosystem/
     └── push-hermes-config.ps1/.sh# Carica config.yaml e SOUL.md nel volume Docker e riavvia Hermes
 ```
 
-### Quickstart (Per replicare da zero su un altro PC o per un amico)
+### Quickstart (installazione da zero su un altro PC)
 1. Installa **Git**, **Node.js** e **Docker** (su Windows 11 esegui prima i 2 comandi dello [Step 0.2](#02-prerequisiti-sistema-operativo)).
 2. Clona il repo: `git clone https://github.com/samuele-lolli/ai-ecosystem.git ~/ai-ecosystem && cd ~/ai-ecosystem`  
    Su Windows PowerShell: `git clone https://github.com/samuele-lolli/ai-ecosystem.git $HOME\ai-ecosystem; cd $HOME\ai-ecosystem`
-3. **Coding CLI:** `npm install -g @opencode/cli` → `opencode auth login` → lancia `.\scripts\setup-opencode.ps1` (o `./scripts/setup-opencode.sh` su Linux).
-4. **Hermes Agent:** lancia `.\scripts\init-hermes.ps1` (o `./scripts/init-hermes.sh`), compila `hermes/.env` e il tuo nome in `hermes/SOUL.md`, avvia `cd hermes && docker compose up -d`, poi carica la config con `..\scripts\push-hermes-config.ps1` (o `../scripts/push-hermes-config.sh`).
+3. Segui prima lo [Step 0](#step-0--prerequisiti--account-opencode-go): servono un account OpenCode Go (se vuoi usare questi modelli), Git, Node.js e Docker avviato.
+4. **Coding CLI:** installa OpenCode, autentica il tuo account (`opencode auth login`) e applica il routing con `.\scripts\setup-opencode.ps1` (Linux/macOS: `./scripts/setup-opencode.sh`).
+5. **Hermes Agent:** segui lo [Step 2](#step-2--assistente-personale-24-7-stile-muse-hermes-agent-in-docker) nell’ordine: ottieni le tue chiavi OpenCode Go, Telegram e Tavily, genera i file locali, compilali, avvia Docker Compose e carica la config nel volume. Non copiare le tue credenziali da un altro utente.
+6. Esegui i test indicati in [2.3](#23-comandi-di-verifica-e-test-su-telegram). La guida è stata verificata con un clone pulito per init dei template e validazione Compose; l’autenticazione di account nuovi e tutte le combinazioni di OS/provider richiedono comunque test nel rispettivo ambiente.
 
 ### Versioni testate
 - **OpenCode CLI:** `v2.5.1`
@@ -126,14 +128,15 @@ Per dati sensibili, preferisci Kimi/DeepSeek o verifica la pagina privacy della 
 
 ## Step 2 — Assistente Personale 24/7 Stile Muse: Hermes Agent in Docker
 
-Configurazione 100% conforme alla documentazione ufficiale di [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent):
-- **Volume Docker nativo (`hermes_data`):** salva database SQLite (`WAL`), memorie (`MEMORY.md`, `USER.md`), cron e skills direttamente nel filesystem Linux nativo di Docker. Questo evita gli errori di permessi/SQLite (`readonly database`) tipici delle cartelle Windows condivise (`virtiofs`) e funziona **identico al 100%** sia su Windows sia sulla futura VPS Ubuntu.
+Template e stack verificati rispetto alla documentazione e all’immagine Hermes pinnata nel Compose:
+- **Volume Docker nativo (`hermes_data`):** salva database SQLite (`WAL`), memorie (`MEMORY.md`, `USER.md`), cron e skills nel filesystem Linux gestito da Docker. Su Windows evita i problemi SQLite/permessi dei bind mount attraverso cartelle Windows. L’architettura è portabile su Linux; la futura VPS Ubuntu/Tailscale richiederà però la sua procedura e test dedicati.
 - **Risparmio Plafond & Foto su Telegram:** usa `deepseek-v4-pro` come modello principale (prezzi listino inferiori a Kimi) e `deepseek-v4.1-flash` per i task ausiliari LLM (compressione, titoli, vision, approvazioni smart, background review). L’analisi delle **foto inviate su Telegram** usa `auxiliary.vision`. **Tavily** fornisce ricerca ed estrazione pagina; `web_extract` è deterministico e non usa un LLM ausiliario, così come `session_search` è FTS5/on-demand.
 - **Esperienza stile Muse:**
   - `SOUL.md` imposta un tono italiano naturale, diretto e senza frasi robotiche.
   - **Memoria a 3 livelli:** scheda profilo sempre attiva (`6000` + `3000` caratteri), archivio storico infinito di tutte le chat passate (`state.db` con ricerca `FTS5` via `session_search`) e memoria procedurale (`skills/`).
   - **Proattività (`TELEGRAM_HOME_CHANNEL`):** permette a Hermes di inviarti spontaneamente su Telegram promemoria, sveglie e briefing mattutini programmati coi cron job.
-  - **Sicurezza Muse-like:** mantiene capacità complete (terminal, file, code execution, delegation, web, vision, cron, skills) ma aggiunge `approvals.deny` anti-leak/push, redaction di segreti/telefoni, allowlist Telegram e immagine Docker pinnata. Non rimuove le capacità dell’assistente: le protegge.
+  - **Capacità Telegram abilitate:** `web` (ricerca/estrazione Tavily), `terminal`, `file`, `vision`, `skills`, `todo`, `cronjob`, `memory`, `session_search`, `clarify`, `delegation`, `code_execution`. Questo copre chat, memoria, cron, foto, web e uso operativo via Telegram. Il browser Chromium e alcuni toolset opzionali (per esempio TTS e generazione immagini) non sono inclusi in questo preset.
+  - **Sicurezza:** allowlist Telegram, approvazioni `smart`, regole `approvals.deny`, redaction e hardening Docker riducono i rischi, ma **non costituiscono un sandbox inviolabile**. `terminal` e `code_execution` sono capacità potenti: una regola deny è un filtro di comandi, non una barriera del sistema operativo; non usare il bot in chat/gruppi con utenti non fidati e non disabilitare l’allowlist.
 
 ### 2.1 Prepara i 4 valori per `hermes/.env`
 1. **`OPENCODE_GO_API_KEY`**: da [opencode.ai](https://opencode.ai) → *Impostazioni → Chiavi API → Gestisci*.
@@ -191,7 +194,7 @@ Poi apri il tuo bot su Telegram, premi **Avvia** (`/start`) e prova:
   docker exec hermes-gateway sh -c "cat /opt/data/memories/USER.md /opt/data/memories/MEMORY.md"
   ```
 - **Esportare un backup completo di memorie, sessioni e cron (pronto da spostare sulla VPS):** il backup contiene anche `.env`, `auth.json` e `state.db`: **non salvarlo nel repo e non condividerlo**.
-  **Windows (PowerShell):**
+  **Windows (PowerShell; lancia dalla root del repository):**
   ```powershell
   $BackupDir = Join-Path $HOME "hermes-backups"
   New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
@@ -202,11 +205,12 @@ Poi apri il tuo bot su Telegram, premi **Avvia** (`/start`) e prova:
   mkdir -p "$HOME/hermes-backups"
   docker run --rm -v hermes_data:/data -v "$HOME/hermes-backups:/backup" alpine:3.22 tar czf /backup/hermes-backup.tar.gz -C /data .
   ```
-- **Migrazione dal vecchio bind-mount `hermes/data/`:** se avevi già dati nella cartella Windows/Linux `hermes/data/`, il nuovo volume nativo `hermes_data` parte vuoto. Prima del primo avvio copia i dati nel volume, ad esempio:
+- **Perché è cambiato il volume:** la configurazione precedente montava la cartella locale `hermes/data/` del repository in `/opt/data` (bind mount). La configurazione attuale usa un volume gestito da Docker chiamato `hermes_data`, conservato nel filesystem Linux interno a Docker; su Windows evita i problemi di permessi/SQLite WAL delle cartelle Windows condivise. Se stai installando da zero non devi fare nulla.
+- **Migrazione dal vecchio bind-mount `hermes/data/`:** se hai già dati nella cartella `hermes/data/` di una precedente installazione, il nuovo volume `hermes_data` parte vuoto. Prima del primo `docker compose up -d`, esegui dalla root del repository la copia una tantum:
   ```powershell
   docker run --rm -v hermes_data:/data -v "${PWD}\hermes\data:/old" alpine:3.22 sh -c "cp -a /old/. /data/"
   ```
-  Su Linux usa `-v "$PWD/hermes/data:/old"`. Poi avvia `docker compose up -d` e verifica memorie/sessioni.
+  Su Linux usa `-v "$PWD/hermes/data:/old"`. Poi avvia `docker compose up -d` e verifica memorie/sessioni. Non eseguire la migrazione se la cartella non esiste o se il volume contiene già dati più recenti.
 - **Nota messaggi vocali su Telegram:** i modelli testuali/vision inclusi in OpenCode Go non offrono un endpoint Whisper di trascrizione audio (`STT`). Testo, foto/screenshot, file, link web e cron funzionano tutti nativamente a costo zero; per dettare a voce su Telegram puoi usare il microfono di dettatura integrato nella tastiera iOS/Android.
 
 ---
