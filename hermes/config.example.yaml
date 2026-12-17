@@ -96,6 +96,24 @@ plugins:
   auto_apply: false
   enabled:
     - "hermes-mobile-app-connector"
+  disabled:
+    - "google"
+
+# Snapshot automatici del workspace prima di modifiche ai file (/rollback).
+checkpoints:
+  enabled: true
+  max_snapshots: 20
+  retention_days: 7
+  auto_prune: true
+
+# Disattiva il dispatcher Kanban multi-profilo (tick ogni 60s non necessario su singolo assistente).
+kanban:
+  dispatch_in_gateway: false
+
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
 
 # ------------------------------------------------------------------------------
 # 5. Protezione Plafond sui Modelli da 1 Milione di Token (Compression & Prune)
@@ -158,9 +176,6 @@ approvals:
     - '*gh auth token*'
     - '*/.config/gh/*'
     - '*hosts.yml*'
-    - '*google_token.json*'
-    - '*google_client_secret.json*'
-    - '*google_oauth_pending.json*'
     - '*curl*|*sh*'
     - '*wget*|*sh*'
 
@@ -171,6 +186,7 @@ security:
   redact_phone_numbers: true
 
 # Le sessioni Webapp e App Mobile leggono platform_toolsets.cli.
-# mobile_device abilita i tool nativi del telefono (restano comunque opt-in sull'app).
+# - connections abilita le app collegate via "Connect" nella Web App (Calendar, Notion, ecc.).
+# - mobile_device abilita i tool nativi del telefono (restano comunque opt-in sull'app).
 platform_toolsets:
-  cli: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution, mobile_device]
+  cli: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution, mobile_device, connections]

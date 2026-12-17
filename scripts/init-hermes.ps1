@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $HermesDir = Join-Path (Split-Path -Parent $PSScriptRoot) "hermes"
 
 $pairs = @(
-    @(".env.example",        ".env"),
+    @("hermes.env.example",  "hermes.env"),
     @("config.example.yaml", "config.yaml"),
     @("SOUL.example.md",     "SOUL.md")
 )
@@ -20,12 +20,12 @@ foreach ($p in $pairs) {
     } else {
         if (-not (Test-Path $src)) { throw "Template mancante: $src" }
         Copy-Item $src $dst
-        if ($p[1] -eq ".env") {
+        if ($p[1] -eq "hermes.env") {
             icacls $dst /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(R,W)" | Out-Null
-            if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] ACL .env non ristrette; il file resta nel profilo utente." -ForegroundColor Yellow }
+            if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] ACL hermes.env non ristrette; il file resta nel profilo utente." -ForegroundColor Yellow }
         }
         Write-Host "[OK] Creato hermes\$($p[1])" -ForegroundColor Green
     }
 }
 
-Write-Host "`nProssimo passo: compila hermes\.env e sostituisci {{NOME}} in hermes\SOUL.md" -ForegroundColor Cyan
+Write-Host "`nProssimo passo: compila hermes\hermes.env e sostituisci {{NOME}} in hermes\SOUL.md" -ForegroundColor Cyan

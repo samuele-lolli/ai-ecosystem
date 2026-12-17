@@ -15,10 +15,10 @@ services:
     security_opt:
       - "no-new-privileges:true"
     pids_limit: 512
-    # Segreti letti da hermes/.env (ignorato da Git) in formato raw:
-    # evita che Docker Compose interpreti i '$' negli hash scrypt.
+    # Segreti letti da hermes/hermes.env (ignorato da Git) in formato raw:
+    # evita l'interpolazione automatica di Compose su ./.env e preserva i '$' negli hash scrypt.
     env_file:
-      - path: ./.env
+      - path: ./hermes.env
         format: raw
     # Porta Webapp + Mobile App esposta SOLO su loopback host (invisibile su LAN e Internet).
     # L'accesso dal telefono avviene via Tailscale Serve HTTPS (o reverse proxy TLS locale).

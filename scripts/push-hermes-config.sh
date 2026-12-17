@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Carica hermes/config.yaml e hermes/SOUL.md nel container e riavvia (Linux/VPS).
-# Da rilanciare ogni volta che modifichi uno dei due file.
-# (Le modifiche a hermes/.env richiedono invece: docker compose up -d)
+# Pensato per il bootstrap iniziale (o cambi strutturali). Nell'uso quotidiano,
+# gestisci impostazioni, app e memorie direttamente dalla Web App.
+# (Le modifiche a hermes/hermes.env richiedono invece: docker compose up -d)
 # ==============================================================================
 set -euo pipefail
 
@@ -16,15 +17,17 @@ if [[ "$(docker inspect --format '{{.State.Running}}' "$CONTAINER" 2>/dev/null |
   exit 1
 fi
 
+STAMP="$(date +%Y%m%d-%H%M%S)"
+docker exec -u hermes "$CONTAINER" mkdir -p /opt/data/backups /opt/data/workspace
+
 for f in config.yaml SOUL.md; do
   [[ -f "$HERMES_DIR/$f" ]] || { echo "Manca hermes/$f - esegui prima scripts/init-hermes.sh" >&2; exit 1; }
+  docker exec -u hermes "$CONTAINER" sh -c "if [ -f '/opt/data/$f' ]; then cp '/opt/data/$f' '/opt/data/backups/pre-push-$STAMP-$f' && chmod 600 '/opt/data/backups/pre-push-$STAMP-$f'; fi"
   docker cp "$HERMES_DIR/$f" "$CONTAINER:/opt/data/$f"
   docker exec "$CONTAINER" chown hermes:hermes "/opt/data/$f"
   docker exec "$CONTAINER" chmod 600 "/opt/data/$f"
   echo "[OK] Caricato $f"
 done
-
-docker exec -u hermes "$CONTAINER" mkdir -p /opt/data/workspace
 
 docker restart "$CONTAINER" >/dev/null
 echo "[OK] Hermes riavviato"

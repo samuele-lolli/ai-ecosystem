@@ -1,7 +1,8 @@
 # ==============================================================================
 # Carica hermes/config.yaml e hermes/SOUL.md nel container e riavvia (Windows).
-# Da rilanciare ogni volta che modifichi uno dei due file.
-# (Le modifiche a hermes/.env richiedono invece: docker compose up -d)
+# Pensato per il bootstrap iniziale (o cambi strutturali). Nell'uso quotidiano,
+# gestisci impostazioni, app e memorie direttamente dalla Web App.
+# (Le modifiche a hermes/hermes.env richiedono invece: docker compose up -d)
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 
@@ -17,9 +18,17 @@ if ($LASTEXITCODE -ne 0 -or $state -ne "true") {
     throw "Il container $Container non e' avviato. Esegui prima: cd hermes; docker compose up -d"
 }
 
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+docker exec -u hermes "$Container" mkdir -p /opt/data/backups /opt/data/workspace
+if ($LASTEXITCODE -ne 0) { throw "Creazione directory /opt/data fallita" }
+
 foreach ($f in @("config.yaml", "SOUL.md")) {
     $src = Join-Path $HermesDir $f
     if (-not (Test-Path $src)) { throw "Manca hermes\$f - esegui prima scripts\init-hermes.ps1" }
+
+    # Salva copia preventiva del file vivo nel volume prima di sovrascriverlo
+    docker exec -u hermes "$Container" sh -c "if [ -f '/opt/data/$f' ]; then cp '/opt/data/$f' '/opt/data/backups/pre-push-$stamp-$f' && chmod 600 '/opt/data/backups/pre-push-$stamp-$f'; fi"
+    if ($LASTEXITCODE -ne 0) { throw "Backup preventivo fallito per $f" }
 
     docker cp "$src" "${Container}:/opt/data/$f"
     if ($LASTEXITCODE -ne 0) { throw "docker cp fallito per $f" }
@@ -32,9 +41,6 @@ foreach ($f in @("config.yaml", "SOUL.md")) {
 
     Write-Host "[OK] Caricato $f" -ForegroundColor Green
 }
-
-docker exec -u hermes "$Container" mkdir -p /opt/data/workspace
-if ($LASTEXITCODE -ne 0) { throw "Creazione /opt/data/workspace fallita" }
 
 docker restart "$Container" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Riavvio del container fallito" }
