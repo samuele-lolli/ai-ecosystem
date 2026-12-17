@@ -38,13 +38,13 @@ All inference runs through **OpenCode Go** (`opencode-go`):
 | Automatic outage fallback | `gpt-6-luna` |
 | Post-turn memory/skill review (`background_review`) | Inherit `deepseek-v4-pro` (warm prompt cache, `120k` cap) |
 | Explicit `/review` command | `claude-haiku-5-5` |
-| Compression, titles, vision, smart approval, curator, goal judge, query rewrite | `deepseek-v4.1-flash` |
+| Compression, titles, vision, smart approval, curator, goal judge, query rewrite, MCP helper | `deepseek-v4.1-flash` |
 | Web search and extraction | Tavily (`web_extract` is deterministic, no auxiliary LLM) |
 | Session history search | SQLite FTS5 on demand (no auxiliary LLM) |
 
 - **Enabled toolsets (`platform_toolsets.cli`):** `web`, `terminal` (`/opt/data/workspace`), `file`, `vision`, `skills`, `todo`, `cronjob`, `memory`, `session_search`, `clarify`, `delegation`, `code_execution`, `mobile_device`, `connections`.
-- **Disabled by default to keep RAM and token usage lean:** Chromium `browser`, `computer_use`, voice TTS/STT, `image_gen`, unused `google` LLM plugin, and background Kanban dispatcher (`kanban.dispatch_in_gateway: false`).
-- **Safety & rollback:** `checkpoints.enabled: true` takes automatic workspace snapshots before file edits (reversible with `/rollback`, auto-pruned after 7 days).
+- **Disabled globally (`agent.disabled_toolsets` & plugins):** `browser`, `computer_use`, `image_gen`, `tts`, `kanban` (also excluded from scheduled cron runs), unused `google` LLM plugin, and background Kanban dispatcher (`kanban.dispatch_in_gateway: false`).
+- **Safety, context & 24/7 hygiene:** `checkpoints.enabled: true` takes automatic workspace snapshots before file edits (`/rollback`, auto-pruned after 7 days); `compression` bounds context at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to preserve prompt-cache hit rates; `sessions.auto_prune: true` prunes DB sessions older than 90 days.
 
 ---
 
@@ -108,7 +108,7 @@ chmod +x scripts/*.sh
 ./scripts/init-hermes.sh
 ```
 
-Edit `hermes/SOUL.md` (replace `{{NOME}}` with your name) and fill `OPENCODE_GO_API_KEY` and `TAVILY_API_KEY` in `hermes/hermes.env`.
+Edit `hermes/SOUL.md` (replace `{{NOME}}` with your name) and fill `OPENCODE_GO_API_KEY` and `TAVILY_API_KEY` in `hermes/hermes.env`. If you are outside `Europe/Rome`, also update `TZ` in `hermes/hermes.env` and `timezone` in `hermes/config.yaml`.
 
 ### 3. Generate Web App & Mobile App credentials (no plaintext password on disk)
 
@@ -122,6 +122,7 @@ Start the container once, then generate your hash and secret via hidden prompt:
 cd $HOME\ai-ecosystem\hermes
 docker compose up -d
 
+$OutputEncoding = New-Object Text.UTF8Encoding($false)
 $user = Read-Host "Webapp username (e.g. admin)"
 $sec  = Read-Host "Webapp password" -AsSecureString
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
@@ -143,16 +144,32 @@ $lines = Get-Content $envFile | ForEach-Object {
 [IO.File]::WriteAllText($envFile, ($lines -join "`n") + "`n", (New-Object Text.UTF8Encoding($false)))
 ```
 
-**Linux / macOS:**
+**Linux / macOS (`bash` & `zsh`):**
 
 ```bash
 (cd ~/ai-ecosystem/hermes && docker compose up -d)
-read -rp "Webapp username (e.g. admin): " USER_NAME
-read -rsp "Webapp password: " PW; echo
+printf "Webapp username (e.g. admin): "; IFS= read -r USER_NAME
+printf "Webapp password: "; stty -echo; IFS= read -r PW; stty echo; printf "\n"
 HASH=$(printf '%s\n' "$PW" | docker exec -i -u hermes hermes-gateway python -c "import sys; from plugins.dashboard_auth.basic import hash_password; print(hash_password(sys.stdin.readline().rstrip('\r\n')))")
 unset PW
+case "$HASH" in scrypt\$*) ;; *) echo "Invalid hash generated" >&2; exit 1 ;; esac
 SECRET=$(openssl rand -base64 32)
-# Set HERMES_DASHBOARD_BASIC_AUTH_USERNAME, _PASSWORD_HASH and _SECRET in hermes/hermes.env
+ENV_FILE="$HOME/ai-ecosystem/hermes/hermes.env"
+USER_NAME="$USER_NAME" HASH="$HASH" SECRET="$SECRET" ENV_FILE="$ENV_FILE" python3 - <<'PY'
+import os, pathlib
+p = pathlib.Path(os.environ["ENV_FILE"])
+updates = {
+    "HERMES_DASHBOARD_BASIC_AUTH_USERNAME": os.environ["USER_NAME"],
+    "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH": os.environ["HASH"],
+    "HERMES_DASHBOARD_BASIC_AUTH_SECRET": os.environ["SECRET"],
+}
+out = []
+for line in p.read_text(encoding="utf-8").splitlines():
+    key = line.split("=", 1)[0]
+    out.append(f"{key}={updates[key]}" if key in updates else line)
+p.write_text("\n".join(out) + "\n", encoding="utf-8")
+PY
+chmod 600 "$ENV_FILE"
 ```
 
 ### 4. Set up Tailscale Serve (private HTTPS) and start Hermes
@@ -189,7 +206,10 @@ docker exec -u hermes hermes-gateway hermes fallback check
 docker exec -u hermes hermes-gateway hermes security
 docker exec -u hermes hermes-gateway hermes plugins list --plain
 # Auth gate check (must return HTTP 401; /api/status returns 200 with auth_required: true):
+# Windows PowerShell:
 curl.exe -s -o NUL -w "%{http_code}\n" http://127.0.0.1:9120/api/sessions
+# Linux / macOS:
+# curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:9120/api/sessions
 ```
 
 ---
@@ -198,17 +218,23 @@ curl.exe -s -o NUL -w "%{http_code}\n" http://127.0.0.1:9120/api/sessions
 
 Hermes operates inside `/opt/data/workspace` (isolated from your host checkout).
 
-1. Clone a repository into the persistent workspace as `hermes`:
+1. Install the official GitHub CLI (`gh`) once into the persistent `/opt/data/bin` directory:
+   ```bash
+   docker exec -u hermes hermes-gateway sh -c 'set -e; ARCH=$(uname -m); [ "$ARCH" = "aarch64" ] && ARCH=arm64 || ARCH=amd64; VER=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | python -c "import sys,json; print(json.load(sys.stdin)[\"tag_name\"].lstrip(\"v\"))"); mkdir -p /opt/data/bin /tmp/gh-dl; curl -fsSL "https://github.com/cli/cli/releases/download/v${VER}/gh_${VER}_linux_${ARCH}.tar.gz" | tar -xz -C /tmp/gh-dl --strip-components=1; mv /tmp/gh-dl/bin/gh /opt/data/bin/gh; chmod +x /opt/data/bin/gh; rm -rf /tmp/gh-dl; gh --version'
+   ```
+2. Authenticate GitHub CLI once and configure Git identity:
+   ```bash
+   docker exec -it -u hermes hermes-gateway gh auth login
+   docker exec -u hermes hermes-gateway git config --global user.name "Your Name"
+   docker exec -u hermes hermes-gateway git config --global user.email "you@example.com"
+   ```
+3. Clone a repository into the persistent workspace as `hermes`:
    ```bash
    docker exec -u hermes hermes-gateway git clone https://github.com/<user>/<repo>.git /opt/data/workspace/<repo>
    ```
-2. Authenticate GitHub CLI once:
-   ```bash
-   docker exec -it -u hermes hermes-gateway gh auth login
-   ```
-3. Ask Hermes from the Web App or Mobile App to inspect, edit, commit, and push.
+4. Ask Hermes from the Web App or Mobile App to inspect, edit, commit, and push.
 
-`HOME=/opt/data/home` and `PATH` including `/opt/data/bin` keep `gh` and its credentials persistent across container recreations. Always pass `-u hermes` on manual `docker exec` commands touching `/opt/data`. Force pushes, mirrors, and unattended/cron pushes are denied by `approvals.deny`.
+`HOME=/opt/data` and `PATH` including `/opt/data/bin` keep `gh` and its credentials (`/opt/data/.config/gh`) shared cleanly between `docker exec` and the live gateway daemon across container recreations. Always pass `-u hermes` on manual `docker exec` commands touching `/opt/data`. Force pushes, mirrors, and unattended/cron pushes are denied by `approvals.deny`.
 
 ---
 
@@ -218,14 +244,14 @@ After initial bootstrap, **the Docker volume `hermes_data` (`/opt/data`) is the 
 
 - **Everyday changes (apps via Connect, settings, persona, memories, skills, cron jobs):** manage them directly in the **Web App**—no host file edits or scripts required.
 - **Host-side updates (rare):**
-  - Updated `hermes/hermes.env` (e.g. rotated password) or `hermes/docker-compose.yml` (e.g. bumped pinned image digest): run `(cd hermes && docker compose up -d)`.
+  - Updated `hermes/hermes.env` (e.g. rotated password) or `hermes/docker-compose.yml` (e.g. bumped pinned image digest): run `cd hermes; docker compose up -d` (Linux/macOS: `(cd hermes && docker compose up -d)`).
   - If you intentionally push a host `hermes/config.yaml` or `SOUL.md` via `push-hermes-config`, the script automatically backs up the live `/opt/data` copy to `/opt/data/backups/pre-push-*` first.
 
 ---
 
 ## Backup and restore
 
-All live assistant state—`config.yaml`, `SOUL.md`, `auth.json` (connected apps), `state.db` (sessions), `memories/`, cron jobs, skills, `gh` binary/credentials (`/opt/data/bin`, `/opt/data/home`), and mobile push pairing (`plugin-data/`)—lives inside the `hermes_data` volume. Nested `.git` directories inside `/opt/data/workspace` are excluded automatically. **Backups contain credentials and tokens: store them outside the repository (e.g. `$HOME/hermes-backups`) and never share or commit them.**
+All live assistant state—`config.yaml`, `SOUL.md`, `auth.json` (connected apps), `state.db` (sessions), `memories/`, cron jobs, skills, `gh` binary/credentials (`/opt/data/bin`, `/opt/data/.config/gh`), and mobile push pairing (`plugin-data/`)—lives inside the `hermes_data` volume. Nested `.git` directories inside `/opt/data/workspace` are excluded automatically. **Backups contain credentials and tokens: store them outside the repository (e.g. `$HOME/hermes-backups`) and never share or commit them.**
 
 Create a hot, WAL-safe snapshot while Hermes is running:
 
@@ -247,13 +273,26 @@ docker cp "hermes-gateway:/opt/data/backups/hermes-backup.zip" "$HOME/hermes-bac
 docker exec -u hermes hermes-gateway rm -f /opt/data/backups/hermes-backup.zip
 ```
 
-Restore onto a fresh or stopped host (stop `hermes-gateway` first to avoid SQLite locks, and restore `+x` on `/opt/data/bin` after `.zip` extraction):
+Restore onto a fresh or stopped host (run `init-hermes` first on a brand-new host so `hermes/hermes.env` exists; stop `hermes-gateway` so SQLite is not locked; pass `--entrypoint` so `s6-overlay` does not boot concurrently during import; restore `+x` on `/opt/data/bin` after `.zip` extraction):
+
+**Windows PowerShell:**
+
+```powershell
+cd $HOME\ai-ecosystem
+Push-Location hermes; docker compose stop; Pop-Location
+$image = (Select-String -Path hermes\docker-compose.yml -Pattern '^\s*image:\s*(\S+)').Matches[0].Groups[1].Value
+docker run --rm -u 10000:10000 --entrypoint /opt/hermes/bin/hermes -v hermes_data:/opt/data -v "$HOME\hermes-backups:/backups:ro" $image import --force /backups/<file>.zip
+docker run --rm --entrypoint sh -v hermes_data:/opt/data $image -c "chmod +x /opt/data/bin/* 2>/dev/null || true"
+Push-Location hermes; docker compose up -d; Pop-Location
+```
+
+**Linux / macOS:**
 
 ```bash
 (cd hermes && docker compose stop)
-IMAGE=$(awk '/image:/{print $2}' hermes/docker-compose.yml)
-docker run --rm -u 10000:10000 -v hermes_data:/opt/data -v "$HOME/hermes-backups:/backups:ro" "$IMAGE" import --force /backups/<file>.zip
-docker run --rm -v hermes_data:/opt/data "$IMAGE" sh -c "chmod +x /opt/data/bin/* 2>/dev/null || true"
+IMAGE=$(awk '/^[[:space:]]*image:/{print $2; exit}' hermes/docker-compose.yml)
+docker run --rm -u 10000:10000 --entrypoint /opt/hermes/bin/hermes -v hermes_data:/opt/data -v "$HOME/hermes-backups:/backups:ro" "$IMAGE" import --force /backups/<file>.zip
+docker run --rm --entrypoint sh -v hermes_data:/opt/data "$IMAGE" -c "chmod +x /opt/data/bin/* 2>/dev/null || true"
 (cd hermes && docker compose up -d)
 ```
 

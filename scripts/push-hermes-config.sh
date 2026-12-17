@@ -17,11 +17,14 @@ if [[ "$(docker inspect --format '{{.State.Running}}' "$CONTAINER" 2>/dev/null |
   exit 1
 fi
 
+for f in config.yaml SOUL.md; do
+  [[ -f "$HERMES_DIR/$f" ]] || { echo "Manca hermes/$f - esegui prima scripts/init-hermes.sh" >&2; exit 1; }
+done
+
 STAMP="$(date +%Y%m%d-%H%M%S)"
 docker exec -u hermes "$CONTAINER" mkdir -p /opt/data/backups /opt/data/workspace
 
 for f in config.yaml SOUL.md; do
-  [[ -f "$HERMES_DIR/$f" ]] || { echo "Manca hermes/$f - esegui prima scripts/init-hermes.sh" >&2; exit 1; }
   docker exec -u hermes "$CONTAINER" sh -c "if [ -f '/opt/data/$f' ]; then cp '/opt/data/$f' '/opt/data/backups/pre-push-$STAMP-$f' && chmod 600 '/opt/data/backups/pre-push-$STAMP-$f'; fi"
   docker cp "$HERMES_DIR/$f" "$CONTAINER:/opt/data/$f"
   docker exec "$CONTAINER" chown hermes:hermes "/opt/data/$f"

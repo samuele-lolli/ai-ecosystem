@@ -13,18 +13,27 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw "Docker non trovato nel PATH. Installa/avvia Docker Desktop."
 }
 
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 $state = docker inspect --format "{{.State.Running}}" $Container 2>$null
-if ($LASTEXITCODE -ne 0 -or $state -ne "true") {
+$inspectRc = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+if ($inspectRc -ne 0 -or $state -ne "true") {
     throw "Il container $Container non e' avviato. Esegui prima: cd hermes; docker compose up -d"
+}
+
+$files = @("config.yaml", "SOUL.md")
+foreach ($f in $files) {
+    $src = Join-Path $HermesDir $f
+    if (-not (Test-Path $src)) { throw "Manca hermes\$f - esegui prima scripts\init-hermes.ps1" }
 }
 
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 docker exec -u hermes "$Container" mkdir -p /opt/data/backups /opt/data/workspace
 if ($LASTEXITCODE -ne 0) { throw "Creazione directory /opt/data fallita" }
 
-foreach ($f in @("config.yaml", "SOUL.md")) {
+foreach ($f in $files) {
     $src = Join-Path $HermesDir $f
-    if (-not (Test-Path $src)) { throw "Manca hermes\$f - esegui prima scripts\init-hermes.ps1" }
 
     # Salva copia preventiva del file vivo nel volume prima di sovrascriverlo
     docker exec -u hermes "$Container" sh -c "if [ -f '/opt/data/$f' ]; then cp '/opt/data/$f' '/opt/data/backups/pre-push-$stamp-$f' && chmod 600 '/opt/data/backups/pre-push-$stamp-$f'; fi"

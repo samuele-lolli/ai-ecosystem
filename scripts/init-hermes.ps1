@@ -20,12 +20,14 @@ foreach ($p in $pairs) {
     } else {
         if (-not (Test-Path $src)) { throw "Template mancante: $src" }
         Copy-Item $src $dst
-        if ($p[1] -eq "hermes.env") {
-            icacls $dst /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(R,W)" | Out-Null
-            if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] ACL hermes.env non ristrette; il file resta nel profilo utente." -ForegroundColor Yellow }
-        }
         Write-Host "[OK] Creato hermes\$($p[1])" -ForegroundColor Green
+    }
+    if ($p[1] -eq "hermes.env") {
+        $sid = ([Security.Principal.WindowsIdentity]::GetCurrent()).User.Value
+        icacls $dst /inheritance:r /grant:r "*${sid}:(M)" | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] ACL hermes.env non ristrette; il file resta nel profilo utente." -ForegroundColor Yellow }
     }
 }
 
 Write-Host "`nProssimo passo: compila hermes\hermes.env e sostituisci {{NOME}} in hermes\SOUL.md" -ForegroundColor Cyan
+

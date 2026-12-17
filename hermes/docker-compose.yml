@@ -34,8 +34,9 @@ services:
     environment:
       - HERMES_UID=10000
       - HERMES_GID=10000
-      # HOME persistente: gh e credenziali CLI devono vivere nel volume, non in /root.
-      - HOME=/opt/data/home
+      # HOME persistente: allineato a /opt/data (stesso HOME forzato da main-wrapper.sh)
+      # cosi' sia il demone gateway sia docker exec vedono gh e .gitconfig nello stesso percorso.
+      - HOME=/opt/data
       # Include gli strumenti CLI installati nel volume (es. gh per GitHub).
       - PATH=/opt/data/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     mem_limit: 4g
