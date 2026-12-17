@@ -94,6 +94,8 @@ skills:
 
 plugins:
   auto_apply: false
+  enabled:
+    - "hermes-mobile-app-connector"
 
 # ------------------------------------------------------------------------------
 # 5. Protezione Plafond sui Modelli da 1 Milione di Token (Compression & Prune)
@@ -106,28 +108,22 @@ compression:
   idle_compact_after_seconds: 3600
 
 # ------------------------------------------------------------------------------
-# 6. UX Telegram Personalizzata & Boostata (Streaming, Reactions, Status, Pulizia)
+# 6. Gateway Webapp (Browser PC) & App Mobile Ufficiale (porta 9120)
 # ------------------------------------------------------------------------------
-streaming:
+# host: "0.0.0.0" e' necessario dentro il container per il port-forwarding Docker
+# (sull'host la porta e' legata SOLO a 127.0.0.1:9120) e attiva l'auth gate fail-closed.
+# Imposta public_url sul tuo URL HTTPS privato Tailscale Serve (es. https://pc.tailnet.ts.net).
+webapp:
   enabled: true
+  host: "0.0.0.0"
+  port: 9120
+  public_url: ""
 
-display:
-  ephemeral_system_ttl: 15
-  tool_progress_command: true
-  tool_progress_grouping: "accumulate"
-  platforms:
-    telegram:
-      streaming: true
-      tool_progress: "new"
-      cleanup_progress: true
-
-telegram:
-  reactions: true
-  extra:
-    rich_messages: false
-    status_indicator: true
-    status_online: "🟢 Online"
-    status_offline: "⚪ Offline"
+# Fidati solo del gateway bridge Docker (hermes_net 172.30.91.1) per X-Forwarded-Proto
+# quando Tailscale Serve (o un reverse proxy TLS locale) inoltra HTTPS su 127.0.0.1:9120.
+dashboard:
+  trusted_proxies:
+    - "172.30.91.1"
 
 # ------------------------------------------------------------------------------
 # 7. Sicurezza & Approvazione Comandi
@@ -149,11 +145,16 @@ approvals:
     - '*type *.env*'
     - '*Get-Content *.env*'
     - '*OPENCODE_GO_API_KEY*'
-    - '*TELEGRAM_BOT_TOKEN*'
     - '*TAVILY_API_KEY*'
     - '*API_SERVER_KEY*'
+    - '*HERMES_DASHBOARD_BASIC_AUTH*'
     - '*/opt/data/.env*'
     - '*/opt/data/auth.json*'
+    - '*webapp/session-token*'
+    - '*sign-in-registration.json*'
+    - '*basic-revoked-sessions.json*'
+    - '*pairing.json*'
+    - '*plugin-data/hermes-mobile*'
     - '*gh auth token*'
     - '*/.config/gh/*'
     - '*hosts.yml*'
@@ -169,5 +170,7 @@ security:
   redact_secrets: true
   redact_phone_numbers: true
 
+# Le sessioni Webapp e App Mobile leggono platform_toolsets.cli.
+# mobile_device abilita i tool nativi del telefono (restano comunque opt-in sull'app).
 platform_toolsets:
-  telegram: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution]
+  cli: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution, mobile_device]

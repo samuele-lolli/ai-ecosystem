@@ -1,5 +1,5 @@
 # ==============================================================================
-# Hermes Agent (Nous Research) - Stack Docker
+# Hermes Agent (Nous Research) - Stack Docker (Gateway Webapp + Mobile App)
 # Identico su Windows (Docker Desktop) e Linux/VPS.
 # ==============================================================================
 services:
@@ -10,13 +10,22 @@ services:
     image: nousresearch/hermes-agent@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
     container_name: hermes-gateway
     restart: unless-stopped
-    # Evita SIGKILL prematuri (default 10s) durante lo shutdown di s6 + long-polling Telegram.
+    # Evita SIGKILL prematuri (default 10s) durante lo shutdown di s6 + WebSocket Webapp.
     stop_grace_period: 30s
     security_opt:
       - "no-new-privileges:true"
-    pids_limit: 256
-    # Segreti letti da hermes/.env (ignorato da Git) e passati come variabili d'ambiente.
-    env_file: ./.env
+    pids_limit: 512
+    # Segreti letti da hermes/.env (ignorato da Git) in formato raw:
+    # evita che Docker Compose interpreti i '$' negli hash scrypt.
+    env_file:
+      - path: ./.env
+        format: raw
+    # Porta Webapp + Mobile App esposta SOLO su loopback host (invisibile su LAN e Internet).
+    # L'accesso dal telefono avviene via Tailscale Serve HTTPS (o reverse proxy TLS locale).
+    ports:
+      - "127.0.0.1:9120:9120"
+    networks:
+      - hermes_net
     volumes:
       # Volume Docker gestito (NON una cartella Windows): evita l'errore
       # "attempt to write a readonly database" dei bind-mount virtiofs su Windows
@@ -29,8 +38,7 @@ services:
       - HOME=/opt/data/home
       # Include gli strumenti CLI installati nel volume (es. gh per GitHub).
       - PATH=/opt/data/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-    # Nessuna porta esposta: Telegram lavora in long-polling (solo traffico in uscita).
-    mem_limit: 2g
+    mem_limit: 4g
     # Log rotation esplicita: evita che i log Docker riempiano il disco (anche su VPS).
     logging:
       driver: local
@@ -38,6 +46,15 @@ services:
         max-size: "10m"
         max-file: "3"
     command: ["gateway", "run"]
+
+networks:
+  hermes_net:
+    driver: bridge
+    ipam:
+      config:
+        # Subnet deterministica: il gateway bridge (172.30.91.1) e' l'unico IP
+        # inserito in dashboard.trusted_proxies per onorare X-Forwarded-Proto.
+        - subnet: 172.30.91.0/24
 
 volumes:
   hermes_data:

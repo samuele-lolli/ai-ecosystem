@@ -1,13 +1,12 @@
 # Personal AI Ecosystem
 
-A reproducible personal AI workspace for **local coding** and a **private Telegram assistant**.
+A reproducible, security-hardened **Hermes Agent** stack in Docker, accessed through the built-in **Hermes Web App** (PC browser) and the official **Hermes Mobile App** (iOS/Android) over private HTTPS.
 
-- **OpenCode CLI v2 (+ optional OpenChamber):** efficient OpenCode Go routing with two selectable primary agents and specialized background workers.
-- **Hermes Agent (Docker):** a private Telegram assistant inspired by personal-assistant workflows such as persistent memory, proactive reminders, web search, image analysis and tool execution.
+- **Single process, single loopback port (`127.0.0.1:9120`):** `hermes gateway run` serves the prebuilt Desktop-grade Web App and the authenticated Mobile App API—no legacy Dashboard (`9119`), no third-party chat wrappers, and no LAN or public port exposure.
+- **Private remote access:** [Tailscale Serve](https://tailscale.com/kb/1312/serve) terminates HTTPS on your machine (`https://<host>.<tailnet>.ts.net`) for your devices only, layered over Hermes's fail-closed `scrypt` authentication gate.
+- **Persistent personal assistant:** long-term memory (`USER.md`, `MEMORY.md`), SQLite FTS5 session search, E2E-encrypted mobile push notifications (`deliver: push`), optional opt-in phone tools (`mobile_device`), Tavily web search, Google Calendar (Calendar-only OAuth), and GitHub repository workflows.
 
-The repository contains only templates, scripts and documentation. **Your accounts, credentials and runtime data are created locally and are never intentionally committed.**
-
-> **Scope:** Steps 0–2 are the working setup. VPS/Tailscale migration is a future project and is not included.
+The repository contains only templates, scripts and documentation. **Your credentials, hashes, tokens and runtime data are created locally and are never intentionally committed.**
 
 ---
 
@@ -17,72 +16,48 @@ The repository contains only templates, scripts and documentation. **Your accoun
 ai-ecosystem/
 ├── README.md
 ├── .gitignore / .gitattributes
-├── opencode/
-│   └── opencode.json             # OpenCode CLI routing and permissions
 ├── hermes/
-│   ├── docker-compose.yml        # Hermes gateway, pinned image, native volume
-│   ├── .env.example              # Credential template -> hermes/.env
+│   ├── docker-compose.yml        # Hermes gateway, pinned image, 127.0.0.1:9120, native volume
+│   ├── .env.example              # Secret template -> hermes/.env
 │   ├── config.example.yaml       # Hermes template -> hermes/config.yaml
-│   └── SOUL.example.md           # Personality template -> hermes/SOUL.md
+│   └── SOUL.example.md           # Persona template -> hermes/SOUL.md
 └── scripts/
-    ├── setup-opencode.ps1 / .sh  # Apply OpenCode routing globally
-    ├── init-hermes.ps1 / .sh     # Create local files from templates
-    └── push-hermes-config.ps1/.sh# Copy Hermes config/persona to the container
+    ├── init-hermes.ps1 / .sh     # Create local files from templates (never overwrites)
+    └── push-hermes-config.ps1/.sh# Sync config.yaml & SOUL.md (0600) and restart
 ```
 
-## Architecture and routing
+---
 
-### OpenCode / OpenChamber
+## Architecture and model routing
 
-OpenChamber shows only **primary** agents. Background workers are invoked with `@worker` / `@reviewer` or automatically; they are not separate primary categories.
-
-| Purpose | Agent | OpenCode Go model |
-|---|---|---|
-| Development | `build` | `deepseek-v4-pro` |
-| Planning | `plan` | `deepseek-v4-pro` |
-| Code review | `@reviewer` | `claude-haiku-5-5` |
-| Tests and repetitive fixes | `@worker` | `deepseek-v4.1-flash` |
-| File exploration, titles, summaries, compaction | automatic | `gpt-6-luna` |
-
-`coder-eco` is kept as a hidden legacy alias using the same DeepSeek model as `build` and `plan`, so it does not appear as a third selectable category. The configuration uses four models, not six, and `warming` is disabled. The built-in `general` worker is left unmodified; there is no custom architect worker.
-
-- The repository config is applied to `~/.config/opencode/opencode.json`; OpenChamber reads that global config.
-- `build` and `plan` share a model to keep cache/routing simple and efficient.
-- Read-only subagents (`@reviewer`, `@explore`) deny file edits, external directories, secret/token/database/backup reads, and unsafe Git diff/output flags; `@worker` denies `git push`, external directories, and secret reads/edits. Normal `git push` requires approval in primary agents, while force and mirror pushes are denied.
-- OpenCode Go meters a shared dollar-valued allowance across 5-hour (20%), weekly (50%) and monthly windows. Model availability, list prices and upstream data-retention/ZDR terms vary by model and tier—verify your active settings in the OpenCode Console.
-
-### Hermes / Telegram
+All inference routes through **OpenCode Go** (`opencode-go`) exclusively for Hermes Agent:
 
 | Operation | Model / behavior |
 |---|---|
-| Main chat and coding decisions | `deepseek-v4-pro` on `opencode-go` |
-| `delegate_task` subagents | Inherit `deepseek-v4-pro` |
+| Main chat, planning and coding delegation | `deepseek-v4-pro` on `opencode-go` |
 | Automatic fallback on primary outage | `gpt-6-luna` on `opencode-go` |
 | Post-turn memory/skill review (`background_review`) | Inherit `deepseek-v4-pro` (warm prompt cache, `120k` input cap) |
 | Explicit `/review` command | `claude-haiku-5-5` on `opencode-go` |
 | Compression, titles, vision, smart approval, curator, goal judge, query rewrite | `deepseek-v4.1-flash` |
-| Web search and extraction | Tavily; `web_extract` is deterministic, not an auxiliary LLM task |
-| Historical session search | SQLite FTS5, on demand; no auxiliary LLM |
+| Web search and extraction | Tavily (`web_extract` is deterministic, no auxiliary LLM) |
+| Historical session search | SQLite FTS5, on demand (no auxiliary LLM) |
 | Memory | `MEMORY.md`, `USER.md`, session history and procedural skills |
 
-Telegram uses **outbound long polling** (no host port published) and restricts access to `TELEGRAM_ALLOWED_USERS`. Live draft streaming, `👀`/`✅`/`❌` status reactions, single-bubble progress cleanup, `/verbose` toggle, and a `🟢 Online` / `⚪ Offline` bot bio indicator are enabled out of the box.
-
-Telegram tools: `web`, `terminal` (defaulting to `/opt/data/workspace`), `file`, `vision`, `skills`, `todo`, `cronjob`, `memory`, `session_search`, `clarify`, `delegation`, `code_execution`. Browser Chromium, voice TTS/STT and image generation are intentionally omitted to keep the container fast and well within the 2 GB RAM budget.
+- **Interfaces:** Hermes Gateway Webapp (browser UI on port `9120`, prebuilt inside the image) + official Hermes Mobile App (*Connect to self-hosted*) via the official `hermes-mobile-app-connector` plugin.
+- **Toolsets (`platform_toolsets.cli`):** `web`, `terminal` (defaulting to `/opt/data/workspace`), `file`, `vision`, `skills`, `todo`, `cronjob`, `memory`, `session_search`, `clarify`, `delegation`, `code_execution`, `mobile_device`. Chromium browser, voice TTS/STT and image generation are intentionally omitted to keep latency and RAM low.
+- **Mobile device access:** `hermes-mobile-app-connector` provides E2E-encrypted push notifications (AES-256-GCM previews via APNs/FCM), Live Activity snapshots, `deliver: push` for proactive cron reminders, and 16 `mobile_device` tools (calendar, reminders, health, contacts, location, alarms, timers). **Every device capability starts off** until explicitly granted inside the mobile app.
 
 ---
 
 ## Requirements
 
-Install:
-
 - Git
-- Node.js 20+
 - Docker Desktop (Windows/macOS) or Docker Engine with Compose (Linux)
-- An OpenCode Go subscription and API key for the configured models
-- A Telegram bot token and your numeric Telegram user ID
-- A Tavily API key (optional: selected Tavily setups also support keyless access)
+- An [OpenCode Go](https://opencode.ai) subscription and API key
+- A [Tailscale](https://tailscale.com) account (free personal tier) on your computer and phone for private HTTPS remote access
+- A [Tavily](https://app.tavily.com) API key (1,000 searches/month free)
 
-Tested versions: OpenCode CLI **2.5.1**, Hermes Agent **1.0.4**, Docker Compose **5.8.1**. The Hermes image is pinned by digest in `hermes/docker-compose.yml`.
+Tested versions: Hermes Agent **1.0.4**, Docker Compose **5.8.1**. The Hermes image is pinned by digest in `hermes/docker-compose.yml`.
 
 ### Windows prerequisites (first time only)
 
@@ -96,144 +71,154 @@ wsl --install --no-distribution
 After reboot, open Docker Desktop and wait for the engine to start. Verify:
 
 ```powershell
-git --version; node -v; npm -v; docker info --format "Docker Engine: {{.ServerVersion}}"; wsl --status
+git --version; docker info --format "Docker Engine: {{.ServerVersion}}"; wsl --status
 git config --global user.name "Your Name"
 git config --global user.email "you@example.com"
 ```
 
-## Step 0 — OpenCode Go settings
+---
+
+## Setup from scratch
+
+### 1. OpenCode Go settings
 
 In the OpenCode Console:
 
 1. Subscribe to Go and configure billing.
-2. Disable **Use balance / Extra Usage** if you do not want pay-as-you-go usage after included limits.
+2. Disable **Use balance / Extra Usage** if you do not want pay-as-you-go charges beyond included limits.
 3. Disable **Allow paid endpoints that train on request data**.
-4. Configure **Regions / privacy** as required by the models you select. DeepSeek may require the Global region.
-5. Generate an API key for Hermes. Do not put this key in the repository.
+4. Configure **Regions / privacy** as required by your models (DeepSeek may require the Global region).
+5. Generate an API key for Hermes. Never commit it.
 
-## Step 1 — OpenCode CLI
-
-Clone and apply the routing:
+### 2. Initialize local files
 
 **Windows PowerShell:**
 
 ```powershell
 git clone https://github.com/samuele-lolli/ai-ecosystem.git $HOME\ai-ecosystem
 cd $HOME\ai-ecosystem
-npm install -g @opencode/cli
-opencode --version
-opencode auth login
-.\scripts\setup-opencode.ps1
+.\scripts\init-hermes.ps1
+```
+
+**Linux / macOS / VPS:**
+
+```bash
+git clone https://github.com/samuele-lolli/ai-ecosystem.git ~/ai-ecosystem
+cd ~/ai-ecosystem
+chmod +x scripts/*.sh
+./scripts/init-hermes.sh
+```
+
+Edit `hermes/SOUL.md` (replace `{{NOME}}` with your name) and set `OPENCODE_GO_API_KEY` and `TAVILY_API_KEY` in `hermes/.env`.
+
+### 3. Generate Web App & Mobile App credentials (no plaintext password on disk)
+
+Hermes's non-loopback auth gate (`webapp.host: "0.0.0.0"` inside the container) fails closed unless an auth provider is configured. Credentials live in `hermes/.env` as an **`scrypt` password hash** and a **32-byte signing secret** (read with `format: raw` in Docker Compose so `$` characters are never interpolated, and never overwritten by `push-hermes-config`).
+
+First start the container once (or use an ephemeral container from the pinned image) to generate your hash and signing secret without echoing or saving the plaintext password:
+
+**Windows PowerShell:**
+
+```powershell
+cd $HOME\ai-ecosystem\hermes
+docker compose up -d
+
+# Hidden password prompt -> computes scrypt hash + 32-byte base64 secret directly into hermes/.env
+$user = Read-Host "Webapp username (e.g. admin)"
+$sec  = Read-Host "Webapp password" -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+$pw   = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+$hash = ($pw + "`n") | docker exec -i -u hermes hermes-gateway python -c "import sys; from plugins.dashboard_auth.basic import hash_password; print(hash_password(sys.stdin.readline().rstrip('\r\n')))"
+$pw   = $null
+$rand = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rand)
+$secret = [Convert]::ToBase64String($rand)
+
+$envFile = "$HOME\ai-ecosystem\hermes\.env"
+$lines = Get-Content $envFile | ForEach-Object {
+  if ($_ -match '^HERMES_DASHBOARD_BASIC_AUTH_USERNAME=') { "HERMES_DASHBOARD_BASIC_AUTH_USERNAME=$user" }
+  elseif ($_ -match '^HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH=') { "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH=$hash" }
+  elseif ($_ -match '^HERMES_DASHBOARD_BASIC_AUTH_SECRET=') { "HERMES_DASHBOARD_BASIC_AUTH_SECRET=$secret" }
+  else { $_ }
+}
+[IO.File]::WriteAllText($envFile, ($lines -join "`n") + "`n", (New-Object Text.UTF8Encoding($false)))
 ```
 
 **Linux / macOS:**
 
 ```bash
-git clone https://github.com/samuele-lolli/ai-ecosystem.git ~/ai-ecosystem
-cd ~/ai-ecosystem
-npm install -g @opencode/cli
-opencode --version
-opencode auth login
-chmod +x scripts/*.sh
-./scripts/setup-opencode.sh
+(cd ~/ai-ecosystem/hermes && docker compose up -d)
+read -rp "Webapp username (e.g. admin): " USER_NAME
+read -rsp "Webapp password: " PW; echo
+HASH=$(printf '%s\n' "$PW" | docker exec -i -u hermes hermes-gateway python -c "import sys; from plugins.dashboard_auth.basic import hash_password; print(hash_password(sys.stdin.readline().rstrip('\r\n')))")
+unset PW
+SECRET=$(openssl rand -base64 32)
+# Paste USER_NAME, HASH and SECRET into hermes/.env under HERMES_DASHBOARD_BASIC_AUTH_*
 ```
 
-Test:
+Apply configuration and restart with the new `.env`:
 
 ```powershell
-opencode run "Confirm your active model, then ask @explore to list files in this folder."
-```
-
-The setup script backs up an existing global OpenCode config before replacing it. Re-run it after changing `opencode/opencode.json`.
-
-## Step 2 — Hermes Agent
-
-### 2.1 Prepare credentials
-
-Create these values:
-
-1. `OPENCODE_GO_API_KEY`: OpenCode Console → API keys.
-2. `TELEGRAM_BOT_TOKEN`: message `/newbot` to [@BotFather](https://t.me/BotFather).
-3. `TELEGRAM_ALLOWED_USERS` and `TELEGRAM_HOME_CHANNEL`: message `/start` to [@userinfobot](https://t.me/userinfobot) and use your numeric ID in both fields.
-4. `TAVILY_API_KEY`: create a key at [app.tavily.com](https://app.tavily.com).
-
-Do not commit these values.
-
-### 2.2 Initialize and start Hermes
-
-**Windows PowerShell:**
-
-```powershell
-cd $HOME\ai-ecosystem
-.\scripts\init-hermes.ps1
-notepad .\hermes\.env
-notepad .\hermes\SOUL.md
-```
-
-Fill the four credentials in `hermes/.env` and replace `{{NOME}}` with your name in `hermes/SOUL.md`.
-
-```powershell
-cd $HOME\ai-ecosystem\hermes
-docker compose up -d
 cd $HOME\ai-ecosystem
 .\scripts\push-hermes-config.ps1
+cd $HOME\ai-ecosystem\hermes
+docker compose up -d
 ```
 
-**Linux / VPS:**
+On the PC, open `http://127.0.0.1:9120` and sign in with your username and password.
 
-```bash
-cd ~/ai-ecosystem
-chmod +x scripts/*.sh
-./scripts/init-hermes.sh
-nano hermes/.env
-nano hermes/SOUL.md
-(cd hermes && docker compose up -d)
-./scripts/push-hermes-config.sh
-```
+### 4. Private HTTPS remote access (Tailscale Serve) & Mobile App pairing
 
-The native `hermes_data` volume stores Hermes state in Docker's Linux filesystem: database, memories, cron jobs, skills and local CLI credentials. Do not run two Hermes gateways against this volume simultaneously.
+Because Docker binds strictly to `127.0.0.1:9120`, nothing is exposed on your LAN or the public internet. Use **Tailscale Serve** to expose a private HTTPS endpoint reachable only by your own devices (works on Wi-Fi and 4G/5G):
 
-### 2.3 Verify
+1. Install **Tailscale** on Windows (`winget install Tailscale.Tailscale`) and on your phone (App Store / Google Play), and sign in to the same account on both.
+2. In the [Tailscale Admin Console](https://login.tailscale.com/admin/dns), ensure **MagicDNS** and **HTTPS Certificates** are enabled.
+3. Publish port `9120` over private HTTPS:
+   ```powershell
+   tailscale serve --bg 9120
+   tailscale serve status
+   ```
+   Copy the generated `https://<machine>.<tailnet>.ts.net` URL.
+4. Set `webapp.public_url: "https://<machine>.<tailnet>.ts.net"` in your local `hermes/config.yaml` and run `.\scripts\push-hermes-config.ps1` (Linux: `./scripts/push-hermes-config.sh`).
+5. On your phone, install the official **Hermes Agent** app:
+   - Tap **Connect to self-hosted** below the cloud sign-in options.
+   - Enter `https://<machine>.<tailnet>.ts.net` and sign in with your username and password.
+   - In the app's **Settings → Notifications** (and optionally **Device Access**), complete pairing. Encrypted push notifications, Live Activity, and `deliver: push` cron reminders start working immediately without restarting the gateway.
+
+### 5. Verify
 
 ```powershell
 docker logs hermes-gateway --tail=30
 docker exec -u hermes hermes-gateway hermes doctor
+docker exec -u hermes hermes-gateway hermes fallback check
+docker exec -u hermes hermes-gateway hermes security
+docker exec -u hermes hermes-gateway hermes plugins list --plain
 docker exec -u hermes hermes-gateway gh auth status
+# Auth gate check (must return HTTP 401; /api/status returns 200 with auth_required: true):
+curl.exe -s -o NUL -w "%{http_code}\n" http://127.0.0.1:9120/api/sessions
 ```
 
-On Telegram, press **Start** and test:
+---
 
-1. Memory: “Remember my name and the projects I work on.”
-2. Web: “Find today's three most important technology stories and include links.”
-3. Proactive delivery: “Set a reminder for two minutes from now.”
-4. Model: `/status`; switch with `/model opencode-go:kimi-k3.1-pro` and return with `/model opencode-go:deepseek-v4-pro`.
+## GitHub workflow (from Web App or Mobile App)
 
-Optional `@BotFather` UX boosts (30 seconds, supported natively by Hermes):
-- Send `/setinline` to `@BotFather` to unlock searchable inline command/skill lookup (`@your_bot <query>`).
-- Enable **Threaded Mode** in `@BotFather` (or use `/topic`) to organize separate project threads inside your private bot chat.
+Hermes and its delegated coding workers operate **inside the container** (`/opt/data/workspace`), not on the host checkout.
 
-### 2.4 Use Telegram to work on GitHub repositories
-
-The main Telegram agent and delegated coding workers use `deepseek-v4-pro`. They operate **inside the Hermes container**, not on the host's repository.
-
-To work on this repository from Telegram:
-
-1. The container needs the repository. For example, clone it inside the persistent workspace:
+1. Clone a repository into the persistent workspace as `hermes`:
    ```bash
    docker exec -u hermes hermes-gateway git clone https://github.com/samuele-lolli/ai-ecosystem.git /opt/data/workspace/ai-ecosystem
    ```
-   Replace this URL for other repositories. If `/opt/data/workspace/ai-ecosystem` already exists, do not clone over it.
-2. Authenticate GitHub CLI once. Use `docker exec -it -u hermes` for interactive flows:
+2. Authenticate GitHub CLI once:
    ```bash
    docker exec -it -u hermes hermes-gateway gh auth login
    ```
-3. Check the repository status from Telegram, then ask for an edit, commit and push.
+3. Ask Hermes from the Web App or Mobile App to inspect, edit, commit and push.
 
-The Compose configuration sets `HOME=/opt/data/home` and includes `/opt/data/bin` in `PATH`, so `gh` is available directly and its credentials survive container recreation. Because `s6` supervises the container as root while the gateway runs as `hermes` (`UID 10000`), manual `docker exec` commands touching `/opt/data` should always pass `-u hermes` so repository and Git config files keep `hermes:hermes` ownership. GitHub credentials are stored under the persistent Hermes home, not on the host. **Backups therefore contain those credentials as well.**
+Compose sets `HOME=/opt/data/home` and includes `/opt/data/bin` in `PATH`, so `gh` and its credentials persist across container recreations. Always pass `-u hermes` on manual `docker exec` commands touching `/opt/data` so files keep `hermes:hermes` (`10000:10000`) ownership. **Backups therefore contain your `gh` credentials as well.**
 
-**Push policy:** normal pushes are allowed in attended Telegram sessions under the `smart` approval policy. Hermes does not necessarily display a separate approval prompt for a normal `git push`; force pushes and mirrors are denied, and cron/unattended operations remain restricted. Keep Telegram allowlists limited to yourself. For an explicit confirmation before every push, do the push manually or add that requirement to your local persona/instructions.
+**Push policy:** normal pushes are allowed in attended sessions under `approvals.mode: "smart"` (force pushes and mirrors are denied; cron/unattended runs are denied). Ask explicitly or keep confirmation rules in `SOUL.md` if you want an extra prompt before every push.
 
-The supplied `hermes/config.example.yaml` and the `git push` deny rules were updated for this workflow. If you have an older local config, replace only those deny rules, then run `push-hermes-config`. Do not overwrite unrelated personal settings.
+---
 
 ## Google Calendar
 
@@ -246,7 +231,7 @@ Hermes uses the official bundled `google-workspace` skill restricted to **Google
 3. Configure **Google Auth Platform** ([console.cloud.google.com/auth/overview](https://console.cloud.google.com/auth/overview)):
    - **Branding:** set an app name and your email. To unlock publishing, also add a Home page URL and Privacy policy URL (e.g. your public GitHub repo URL) and `github.com` under Authorized domains.
    - **Audience:** choose **External**, then either click **Publish app** (no verification submission required for personal use; refresh tokens do not expire weekly; first login shows "Google hasn't verified this app" → **Advanced** → continue) or remain in **Testing** and add your email under Test users (token expires every 7 days).
-4. Under **Clients** ([console.cloud.google.com/auth/clients](https://console.cloud.google.com/auth/clients)), create an OAuth client ID of type **Desktop app** (the "AI agent" checkbox is supported) and download the JSON file outside the repository (e.g. `~/Downloads`).
+4. Under **Clients** ([console.cloud.google.com/auth/clients](https://console.cloud.google.com/auth/clients)), create an OAuth client ID of type **Desktop app** (the "AI agent" checkbox is supported) and download the JSON outside the repository (e.g. `~/Downloads`).
 
 ### 2. Install skill and authorize (Calendar-only scope)
 
@@ -279,21 +264,22 @@ docker exec -u hermes hermes-gateway python /opt/data/skills/productivity/google
 
 To revoke access at any time, run `docker exec -u hermes hermes-gateway python -c "$P s.revoke()"` and/or remove the app at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
-On Telegram you can then ask, for example, *"What's on my calendar tomorrow?"* or *"Add a dentist appointment Friday at 15:00"* (event mutations require confirmation per `SOUL.md`).
+---
 
 ## Maintenance
 
 - Changed `hermes/config.yaml` or `hermes/SOUL.md`? Run `.\scripts\push-hermes-config.ps1` (Linux: `./scripts/push-hermes-config.sh`).
-- Changed `hermes/.env`? Run `(cd hermes && docker compose up -d)`; memories remain in `hermes_data`.
-- Changed `opencode/opencode.json`? Run `.\scripts\setup-opencode.ps1`.
+- Changed `hermes/.env` or `hermes/docker-compose.yml`? Run `(cd hermes && docker compose up -d)`; memories remain in `hermes_data`.
 - Read saved memory (local data only; do not paste it publicly):
   ```powershell
   docker exec -u hermes hermes-gateway sh -c "cat /opt/data/memories/USER.md /opt/data/memories/MEMORY.md"
   ```
 
+---
+
 ## Backup and restore
 
-Your repository holds only templates. All live assistant data—`.env`, `config.yaml`, `SOUL.md`, `auth.json`, memories (`MEMORY.md`, `USER.md`), chat history (`state.db`), cron jobs, `gh` binary/credentials (`/opt/data/bin`, `/opt/data/home`), and OAuth tokens—lives inside the `hermes_data` Docker volume. Nested `.git` folders inside `/opt/data/workspace` are excluded, so push repository commits to GitHub as usual. **Backups contain credentials and tokens: store them outside the repository (e.g. `$HOME/hermes-backups`) and never share or commit them.**
+Your repository holds only templates. All live assistant data—`.env`, `config.yaml`, `SOUL.md`, `auth.json`, memories (`MEMORY.md`, `USER.md`), chat history (`state.db`), cron jobs, `gh` binary/credentials (`/opt/data/bin`, `/opt/data/home`), mobile push pairing (`plugin-data/`), and Google Calendar OAuth tokens—lives inside the `hermes_data` Docker volume. Nested `.git` folders inside `/opt/data/workspace` are excluded, so push repository commits to GitHub as usual. **Backups contain credentials and tokens: store them outside the repository (e.g. `$HOME/hermes-backups`) and never share or commit them.**
 
 Create a hot, WAL-safe SQLite snapshot while Hermes is running (`--routines-paused` prevents duplicate cron runs if restored elsewhere):
 
@@ -325,16 +311,21 @@ docker run --rm -v hermes_data:/opt/data "$IMAGE" sh -c "chmod +x /opt/data/bin/
 (cd hermes && docker compose up -d)
 ```
 
+---
+
 ## Security and privacy
 
-- `.env`, `config.yaml`, personalized `SOUL.md`, databases, logs and backup archives are excluded by `.gitignore`.
-- Never paste credentials in Telegram or commit them. Use `gh auth login` for GitHub.
-- `approvals.deny` blocks secret-printing patterns, dangerous shell download pipelines and force pushes. It is a guardrail, **not a complete sandbox**. Terminal and code execution are powerful capabilities.
-- Docker uses a pinned image, a native volume, `no-new-privileges`, `stop_grace_period: 30s` (clean shutdown without `SIGKILL`), explicit log rotation (`10m` × 3), a 2 GB memory cap and a PID limit. No host port is exposed.
-- Google Calendar OAuth uses minimal `calendar` scope, stores credentials at `0600` inside `/opt/data`, and is protected by both `.gitignore` and `approvals.deny`.
-- OpenCode sets `"share": "disabled"` (no session sharing links); read-only subagents (`@reviewer`, `@explore`) enforce strict read-only Git allowlists (blocking `--no-index`, `--output` and shell chaining), deny external directories, and block secret/OAuth/database/backup files; `@worker` cannot push or touch secrets; primary agents require approval for normal pushes and deny force/mirror pushes.
-- No `*-contributor*` training-opt-in models are configured. **Zero contributor is not automatic zero retention:** OpenCode retains limited request metadata for up to 30 days, and third-party model retention/ZDR terms depend on the active provider agreement on OpenCode Go. Always verify current retention badges in the OpenCode Console before handling confidential code.
+- **Loopback-only container port + private HTTPS:** Docker publishes `127.0.0.1:9120:9120` only (unreachable from LAN or the public internet). Remote access uses Tailscale Serve over WireGuard + TLS certificates restricted to your own tailnet devices.
+- **Fail-closed Webapp/Mobile authentication:** `webapp.host: "0.0.0.0"` inside the container engages Hermes's mandatory auth gate (cannot be bypassed). Login uses `scrypt` password hashing (constant-time verification, built-in `429` rate limiting), stateless HMAC-SHA256 signed cookies (`HttpOnly`, `SameSite=Lax`, `Secure` under HTTPS) with logout revocation, and `dashboard.trusted_proxies` restricted strictly to the deterministic Docker bridge gateway (`172.30.91.1`).
+- **Secrets outside Git:** `.env`, `config.yaml`, personalized `SOUL.md`, OAuth/pairing/session JSON files, databases, logs and backup archives are excluded by `.gitignore`. `hermes/.env` is loaded via Compose `format: raw` (no `$` interpolation) and restricted with user-only permissions.
+- **Runtime guardrails:** `approvals.deny` blocks secret-printing patterns (API keys, `HERMES_DASHBOARD_BASIC_AUTH`, session/pairing files, `gh` tokens, Google OAuth files), dangerous download pipelines (`curl|sh`, `wget|sh`), and force/mirror pushes. It is a guardrail, **not a complete sandbox**—terminal and code execution remain powerful tools.
+- **Container hardening:** pinned image digest, native Linux Docker volume, `no-new-privileges:true`, `stop_grace_period: 30s`, explicit log rotation (`10m` × 3), 4 GB memory cap and 512 PID limit.
+- **Mobile push & device privacy:** `hermes-mobile-app-connector` encrypts notification previews end-to-end (AES-256-GCM) and sends only aggregate counts/HMAC ids in Live Activity snapshots (never names or message text). `mobile_device` tools have zero device access until explicitly granted per capability in the app.
+- **Google Calendar OAuth:** minimal `calendar` scope only, `0600` inside `/opt/data`.
+- **LLM provider retention:** no `*-contributor*` training-opt-in models are configured. **Zero contributor is not automatic zero retention:** OpenCode retains limited request metadata for up to 30 days, and upstream model retention/ZDR terms depend on the active provider agreement on OpenCode Go. Always verify active retention badges in the OpenCode Console before handling confidential data.
+
+---
 
 ## Future scope
 
-VPS migration, Tailscale and a private PWA are not part of this setup. Do not follow Step 3 until a dedicated migration plan has been tested.
+Migrating the identical Docker Compose stack to an always-on Linux VPS (with the same Tailscale Serve setup) is a future project and is not yet deployed.

@@ -15,6 +15,10 @@
 *token*.json
 *credentials*.json
 *oauth*.json
+*pairing.json
+*session-token*
+*revoked-sessions*.json
+*sign-in-registration.json
 *.key
 *.pem
 *.crt
