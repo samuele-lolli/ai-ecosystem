@@ -11,6 +11,10 @@
 
 # Chiavi, token, certificati e file di autenticazione
 *auth.json
+*client_secret*.json
+*token*.json
+*credentials*.json
+*oauth*.json
 *.key
 *.pem
 *.crt
@@ -44,6 +48,8 @@ hermes-backup*
 *.tar.gz
 *.tgz
 *.zip
+*.7z
+*.rar
 
 # File temporanei di sistema, IDE e dipendenze
 .DS_Store

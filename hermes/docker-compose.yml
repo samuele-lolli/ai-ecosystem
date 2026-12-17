@@ -10,6 +10,8 @@ services:
     image: nousresearch/hermes-agent@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
     container_name: hermes-gateway
     restart: unless-stopped
+    # Evita SIGKILL prematuri (default 10s) durante lo shutdown di s6 + long-polling Telegram.
+    stop_grace_period: 30s
     security_opt:
       - "no-new-privileges:true"
     pids_limit: 256
@@ -29,6 +31,12 @@ services:
       - PATH=/opt/data/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     # Nessuna porta esposta: Telegram lavora in long-polling (solo traffico in uscita).
     mem_limit: 2g
+    # Log rotation esplicita: evita che i log Docker riempiano il disco (anche su VPS).
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
     command: ["gateway", "run"]
 
 volumes:

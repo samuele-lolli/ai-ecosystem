@@ -27,8 +27,14 @@ foreach ($f in @("config.yaml", "SOUL.md")) {
     docker exec "$Container" chown hermes:hermes "/opt/data/$f"
     if ($LASTEXITCODE -ne 0) { throw "chown fallito per $f" }
 
+    docker exec "$Container" chmod 600 "/opt/data/$f"
+    if ($LASTEXITCODE -ne 0) { throw "chmod fallito per $f" }
+
     Write-Host "[OK] Caricato $f" -ForegroundColor Green
 }
+
+docker exec -u hermes "$Container" mkdir -p /opt/data/workspace
+if ($LASTEXITCODE -ne 0) { throw "Creazione /opt/data/workspace fallita" }
 
 docker restart "$Container" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Riavvio del container fallito" }

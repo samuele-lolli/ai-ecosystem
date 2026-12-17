@@ -48,8 +48,8 @@ OpenChamber shows only **primary** agents. Background workers are invoked with `
 
 - The repository config is applied to `~/.config/opencode/opencode.json`; OpenChamber reads that global config.
 - `build` and `plan` share a model to keep cache/routing simple and efficient.
-- Read-only subagents cannot edit files or read secret files. `git push` requires approval in OpenCode.
-- Model availability and prices are list values, not a guaranteed quota. Privacy/retention depends on the selected model and your OpenCode workspace settings.
+- Read-only subagents (`@reviewer`, `@explore`) deny file edits, external directories, secret/token/database/backup reads, and unsafe Git diff/output flags; `@worker` denies `git push`, external directories, and secret reads/edits. Normal `git push` requires approval in primary agents, while force and mirror pushes are denied.
+- OpenCode Go meters a shared dollar-valued allowance across 5-hour (20%), weekly (50%) and monthly windows. Model availability, list prices and upstream data-retention/ZDR terms vary by model and tier—verify your active settings in the OpenCode Console.
 
 ### Hermes / Telegram
 
@@ -57,14 +57,17 @@ OpenChamber shows only **primary** agents. Background workers are invoked with `
 |---|---|
 | Main chat and coding decisions | `deepseek-v4-pro` on `opencode-go` |
 | `delegate_task` subagents | Inherit `deepseek-v4-pro` |
-| Compression, titles, vision, smart approval, background review | `deepseek-v4.1-flash` |
+| Automatic fallback on primary outage | `gpt-6-luna` on `opencode-go` |
+| Post-turn memory/skill review (`background_review`) | Inherit `deepseek-v4-pro` (warm prompt cache, `120k` input cap) |
+| Explicit `/review` command | `claude-haiku-5-5` on `opencode-go` |
+| Compression, titles, vision, smart approval, curator, goal judge, query rewrite | `deepseek-v4.1-flash` |
 | Web search and extraction | Tavily; `web_extract` is deterministic, not an auxiliary LLM task |
 | Historical session search | SQLite FTS5, on demand; no auxiliary LLM |
 | Memory | `MEMORY.md`, `USER.md`, session history and procedural skills |
 
-Telegram uses **outbound long polling**. No port is published by Compose. Only user IDs in `TELEGRAM_ALLOWED_USERS` can interact with the bot.
+Telegram uses **outbound long polling** (no host port published) and restricts access to `TELEGRAM_ALLOWED_USERS`. Live draft streaming, `👀`/`✅`/`❌` status reactions, single-bubble progress cleanup, `/verbose` toggle, and a `🟢 Online` / `⚪ Offline` bot bio indicator are enabled out of the box.
 
-Telegram tools: `web`, `terminal`, `file`, `vision`, `skills`, `todo`, `cronjob`, `memory`, `session_search`, `clarify`, `delegation`, `code_execution`. Browser Chromium, TTS and image generation are not enabled in this preset. STT is configured for local voice transcription, but `faster-whisper` is not preinstalled in the tested image.
+Telegram tools: `web`, `terminal` (defaulting to `/opt/data/workspace`), `file`, `vision`, `skills`, `todo`, `cronjob`, `memory`, `session_search`, `clarify`, `delegation`, `code_execution`. Browser Chromium, voice TTS/STT and image generation are intentionally omitted to keep the container fast and well within the 2 GB RAM budget.
 
 ---
 
@@ -194,8 +197,8 @@ The native `hermes_data` volume stores Hermes state in Docker's Linux filesystem
 
 ```powershell
 docker logs hermes-gateway --tail=30
-docker exec hermes-gateway hermes doctor
-docker exec hermes-gateway gh auth status
+docker exec -u hermes hermes-gateway hermes doctor
+docker exec -u hermes hermes-gateway gh auth status
 ```
 
 On Telegram, press **Start** and test:
@@ -205,6 +208,10 @@ On Telegram, press **Start** and test:
 3. Proactive delivery: “Set a reminder for two minutes from now.”
 4. Model: `/status`; switch with `/model opencode-go:kimi-k3.1-pro` and return with `/model opencode-go:deepseek-v4-pro`.
 
+Optional `@BotFather` UX boosts (30 seconds, supported natively by Hermes):
+- Send `/setinline` to `@BotFather` to unlock searchable inline command/skill lookup (`@your_bot <query>`).
+- Enable **Threaded Mode** in `@BotFather` (or use `/topic`) to organize separate project threads inside your private bot chat.
+
 ### 2.4 Use Telegram to work on GitHub repositories
 
 The main Telegram agent and delegated coding workers use `deepseek-v4-pro`. They operate **inside the Hermes container**, not on the host's repository.
@@ -213,20 +220,66 @@ To work on this repository from Telegram:
 
 1. The container needs the repository. For example, clone it inside the persistent workspace:
    ```bash
-   docker exec hermes-gateway git clone https://github.com/samuele-lolli/ai-ecosystem.git /opt/data/workspace/ai-ecosystem
+   docker exec -u hermes hermes-gateway git clone https://github.com/samuele-lolli/ai-ecosystem.git /opt/data/workspace/ai-ecosystem
    ```
    Replace this URL for other repositories. If `/opt/data/workspace/ai-ecosystem` already exists, do not clone over it.
-2. Authenticate GitHub CLI once. Use `docker exec -it` for interactive flows:
+2. Authenticate GitHub CLI once. Use `docker exec -it -u hermes` for interactive flows:
    ```bash
-   docker exec -it hermes-gateway gh auth login
+   docker exec -it -u hermes hermes-gateway gh auth login
    ```
 3. Check the repository status from Telegram, then ask for an edit, commit and push.
 
-The Compose configuration sets `HOME=/opt/data/home` and includes `/opt/data/bin` in `PATH`, so `gh` is available directly and its credentials survive container recreation. GitHub credentials are stored under the persistent Hermes home, not on the host. **Backups therefore contain those credentials as well.**
+The Compose configuration sets `HOME=/opt/data/home` and includes `/opt/data/bin` in `PATH`, so `gh` is available directly and its credentials survive container recreation. Because `s6` supervises the container as root while the gateway runs as `hermes` (`UID 10000`), manual `docker exec` commands touching `/opt/data` should always pass `-u hermes` so repository and Git config files keep `hermes:hermes` ownership. GitHub credentials are stored under the persistent Hermes home, not on the host. **Backups therefore contain those credentials as well.**
 
 **Push policy:** normal pushes are allowed in attended Telegram sessions under the `smart` approval policy. Hermes does not necessarily display a separate approval prompt for a normal `git push`; force pushes and mirrors are denied, and cron/unattended operations remain restricted. Keep Telegram allowlists limited to yourself. For an explicit confirmation before every push, do the push manually or add that requirement to your local persona/instructions.
 
 The supplied `hermes/config.example.yaml` and the `git push` deny rules were updated for this workflow. If you have an older local config, replace only those deny rules, then run `push-hermes-config`. Do not overwrite unrelated personal settings.
+
+## Google Calendar
+
+Hermes uses the official bundled `google-workspace` skill restricted to **Google Calendar only** (`https://www.googleapis.com/auth/calendar`). OAuth credentials (`google_client_secret.json` and `google_token.json`) live solely inside `/opt/data` with `0600` permissions—never in Git—and are automatically included in `hermes backup` archives.
+
+### 1. One-time Google Cloud setup (free)
+
+1. Create a Google Cloud project (e.g. `hermes-calendar`) at [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate).
+2. Enable **only** the **Google Calendar API** at [console.cloud.google.com/apis/library/calendar-json.googleapis.com](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
+3. Configure **Google Auth Platform** ([console.cloud.google.com/auth/overview](https://console.cloud.google.com/auth/overview)):
+   - **Branding:** set an app name and your email. To unlock publishing, also add a Home page URL and Privacy policy URL (e.g. your public GitHub repo URL) and `github.com` under Authorized domains.
+   - **Audience:** choose **External**, then either click **Publish app** (no verification submission required for personal use; refresh tokens do not expire weekly; first login shows "Google hasn't verified this app" → **Advanced** → continue) or remain in **Testing** and add your email under Test users (token expires every 7 days).
+4. Under **Clients** ([console.cloud.google.com/auth/clients](https://console.cloud.google.com/auth/clients)), create an OAuth client ID of type **Desktop app** (the "AI agent" checkbox is supported) and download the JSON file outside the repository (e.g. `~/Downloads`).
+
+### 2. Install skill and authorize (Calendar-only scope)
+
+Run in PowerShell (on Linux/macOS define `P='...'` with single quotes and run the same `docker exec` commands):
+
+```powershell
+# 1. Install the official bundled skill into the persistent volume
+docker exec -u hermes hermes-gateway hermes skills install official/productivity/google-workspace --yes
+
+# 2. Helper prefix restricting OAuth to Google Calendar only
+$P = "import os,site,sys,importlib.util as u; site.addsitedir(os.environ.get('HERMES_SITE','/opt/hermes')); sp=u.spec_from_file_location('gsetup','/opt/data/skills/productivity/google-workspace/scripts/setup.py'); s=u.module_from_spec(sp); sp.loader.exec_module(s); s.SCOPES=['https://www.googleapis.com/auth/calendar'];"
+
+# 3. Store client secret into /opt/data/google_client_secret.json (0600)
+docker cp "$HOME\Downloads\<client_secret>.json" hermes-gateway:/tmp/gcs.json
+docker exec hermes-gateway chown hermes:hermes /tmp/gcs.json
+docker exec -u hermes hermes-gateway python -c "$P s.store_client_secret('/tmp/gcs.json')"
+docker exec hermes-gateway rm -f /tmp/gcs.json
+
+# 4. Generate authorization URL, approve in browser, then copy the full http://localhost:1/?... URL
+#    (the browser error page on localhost:1 is expected)
+docker exec -u hermes hermes-gateway python -c "$P s.get_auth_url()"
+
+# 5. Exchange the redirected URL for a refresh token (/opt/data/google_token.json, 0600)
+docker exec -u hermes hermes-gateway python -c "$P s.exchange_auth_code(sys.argv[1])" "<full redirected URL>"
+
+# 6. Verify live API access and list upcoming events
+docker exec -u hermes hermes-gateway python -c "$P sys.exit(0 if s.check_auth_live() else 1)"
+docker exec -u hermes hermes-gateway python /opt/data/skills/productivity/google-workspace/scripts/google_api.py calendar list
+```
+
+To revoke access at any time, run `docker exec -u hermes hermes-gateway python -c "$P s.revoke()"` and/or remove the app at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+
+On Telegram you can then ask, for example, *"What's on my calendar tomorrow?"* or *"Add a dentist appointment Friday at 15:00"* (event mutations require confirmation per `SOUL.md`).
 
 ## Maintenance
 
@@ -235,58 +288,52 @@ The supplied `hermes/config.example.yaml` and the `git push` deny rules were upd
 - Changed `opencode/opencode.json`? Run `.\scripts\setup-opencode.ps1`.
 - Read saved memory (local data only; do not paste it publicly):
   ```powershell
-  docker exec hermes-gateway sh -c "cat /opt/data/memories/USER.md /opt/data/memories/MEMORY.md"
+  docker exec -u hermes hermes-gateway sh -c "cat /opt/data/memories/USER.md /opt/data/memories/MEMORY.md"
   ```
 
-## Backup and migration
+## Backup and restore
 
-**Backups contain `.env`, `auth.json`, `state.db`, memories and GitHub CLI credentials. Keep them private and outside the repository.**
+Your repository holds only templates. All live assistant data—`.env`, `config.yaml`, `SOUL.md`, `auth.json`, memories (`MEMORY.md`, `USER.md`), chat history (`state.db`), cron jobs, `gh` binary/credentials (`/opt/data/bin`, `/opt/data/home`), and OAuth tokens—lives inside the `hermes_data` Docker volume. Nested `.git` folders inside `/opt/data/workspace` are excluded, so push repository commits to GitHub as usual. **Backups contain credentials and tokens: store them outside the repository (e.g. `$HOME/hermes-backups`) and never share or commit them.**
 
-**Windows:**
+Create a hot, WAL-safe SQLite snapshot while Hermes is running (`--routines-paused` prevents duplicate cron runs if restored elsewhere):
+
+**Windows PowerShell:**
 
 ```powershell
-$BackupDir = Join-Path $HOME "hermes-backups"
-New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
-docker run --rm -v hermes_data:/data -v "${BackupDir}:/backup" alpine:3.22 tar czf /backup/hermes-backup.tar.gz -C /data .
+New-Item -ItemType Directory -Force -Path "$HOME\hermes-backups" | Out-Null
+docker exec -u hermes hermes-gateway hermes backup --routines-paused -o /opt/data/backups/hermes-backup.zip
+docker cp "hermes-gateway:/opt/data/backups/hermes-backup.zip" "$HOME\hermes-backups\hermes-backup-$(Get-Date -Format 'yyyyMMdd-HHmm').zip"
+docker exec -u hermes hermes-gateway rm -f /opt/data/backups/hermes-backup.zip
 ```
 
 **Linux / macOS:**
 
 ```bash
 mkdir -p "$HOME/hermes-backups"
-docker run --rm -v hermes_data:/data -v "$HOME/hermes-backups:/backup" alpine:3.22 tar czf /backup/hermes-backup.tar.gz -C /data .
+docker exec -u hermes hermes-gateway hermes backup --routines-paused -o /opt/data/backups/hermes-backup.zip
+docker cp "hermes-gateway:/opt/data/backups/hermes-backup.zip" "$HOME/hermes-backups/hermes-backup-$(date +%Y%m%d-%H%M).zip"
+docker exec -u hermes hermes-gateway rm -f /opt/data/backups/hermes-backup.zip
 ```
 
-The backup tar command is intentionally kept outside Git. For a full restore workflow, use Hermes' official `hermes backup -o my-agent.zip` and `hermes import my-agent.zip --keep-host` commands, also documented at [Backup & Transfer](https://hermes-agent.nousresearch.com/docs/user-guide/backup-and-transfer).
-
-### Migrating from the old bind mount
-
-Older Compose versions mounted the repository's `hermes/data/` directory into `/opt/data`. New installations use the native `hermes_data` volume and need no migration.
-
-If the old directory already contains data, run this **once before starting the new Compose stack**, from the repository root:
-
-**Windows:**
-
-```powershell
-docker run --rm -v hermes_data:/data -v "${PWD}\hermes\data:/old" alpine:3.22 alpine:3.22 sh -c "cp -a /old/. /data/"
-```
-
-**Linux / macOS:**
+To restore onto a fresh or stopped environment (stop `hermes-gateway` first so `state.db` is not locked, and re-apply `+x` on `/opt/data/bin` because `.zip` extraction strips Unix execute bits):
 
 ```bash
-docker run --rm -v hermes_data:/data -v "$PWD/hermes/data:/old" alpine:3.22 sh -c "cp -a /old/. /data/"
+(cd hermes && docker compose stop)
+IMAGE=$(awk '/image:/{print $2}' hermes/docker-compose.yml)
+docker run --rm -u 10000:10000 -v hermes_data:/opt/data -v "$HOME/hermes-backups:/backups:ro" "$IMAGE" import --force /backups/<file>.zip
+docker run --rm -v hermes_data:/opt/data "$IMAGE" sh -c "chmod +x /opt/data/bin/* 2>/dev/null || true"
+(cd hermes && docker compose up -d)
 ```
-
-Do not run this if the directory is absent or the volume contains newer data.
 
 ## Security and privacy
 
 - `.env`, `config.yaml`, personalized `SOUL.md`, databases, logs and backup archives are excluded by `.gitignore`.
 - Never paste credentials in Telegram or commit them. Use `gh auth login` for GitHub.
 - `approvals.deny` blocks secret-printing patterns, dangerous shell download pipelines and force pushes. It is a guardrail, **not a complete sandbox**. Terminal and code execution are powerful capabilities.
-- Docker uses a pinned image, a native volume, `no-new-privileges` and a PID limit. No host port is exposed.
-- OpenCode read-only workers deny secret reads and file edits; normal pushes require approval.
-- There are no `*-contributor*` models configured. **Zero contributor is not zero retention:** retention depends on model. At the time of this setup, Kimi/DeepSeek are documented with 0 days; GPT-6 Luna and Claude Haiku 5.5 with 30 days; Gemini 4 Argon with 55 days. Check the OpenCode privacy page before handling sensitive data.
+- Docker uses a pinned image, a native volume, `no-new-privileges`, `stop_grace_period: 30s` (clean shutdown without `SIGKILL`), explicit log rotation (`10m` × 3), a 2 GB memory cap and a PID limit. No host port is exposed.
+- Google Calendar OAuth uses minimal `calendar` scope, stores credentials at `0600` inside `/opt/data`, and is protected by both `.gitignore` and `approvals.deny`.
+- OpenCode sets `"share": "disabled"` (no session sharing links); read-only subagents (`@reviewer`, `@explore`) enforce strict read-only Git allowlists (blocking `--no-index`, `--output` and shell chaining), deny external directories, and block secret/OAuth/database/backup files; `@worker` cannot push or touch secrets; primary agents require approval for normal pushes and deny force/mirror pushes.
+- No `*-contributor*` training-opt-in models are configured. **Zero contributor is not automatic zero retention:** OpenCode retains limited request metadata for up to 30 days, and third-party model retention/ZDR terms depend on the active provider agreement on OpenCode Go. Always verify current retention badges in the OpenCode Console before handling confidential code.
 
 ## Future scope
 

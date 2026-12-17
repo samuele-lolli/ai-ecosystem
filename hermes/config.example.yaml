@@ -1,19 +1,17 @@
 # ==============================================================================
 # Hermes Agent - Configurazione Ufficiale Ottimizzata (NousResearch/hermes-agent)
 # init-hermes copia questo file in hermes/config.yaml (ignorato da Git);
-# push-hermes-config lo carica nel container.
+# push-hermes-config lo carica nel container con permessi 0600.
 # ==============================================================================
 
-# Volume Docker nativo (ext4): WAL e' il default consigliato da Hermes.
 database:
   journal_mode: "wal"
 
+timezone: "Europe/Rome"
+
 # ------------------------------------------------------------------------------
-# 1. Modello Principale (Tool Calling nativo + Header affinita cache x-opencode-session)
+# 1. Modello Principale, ragionamento e fallback automatico
 # ------------------------------------------------------------------------------
-# DeepSeek V4 Pro (tool-calling nativo): qualita flagship e prezzi listino inferiori
-# a Kimi K3.1 Pro, soprattutto su output/cache. Le allowance Go sono condivise e pesate.
-# (Su Telegram puoi cambiare modello in ogni momento con: /model opencode-go:kimi-k3.1-pro)
 model:
   provider: "opencode-go"
   default: "deepseek-v4-pro"
@@ -21,17 +19,32 @@ model:
 agent:
   reasoning_effort: "medium"
 
+# Paracadute automatico in caso di errore 5xx/timeout sull'endpoint primario.
+fallback_providers:
+  - provider: "opencode-go"
+    model: "gpt-6-luna"
+
 # ------------------------------------------------------------------------------
-# 2. Modelli Ausiliari LLM (Compressione, Titoli, Vision, Approvazioni, Background Review)
+# 2. Modelli Ausiliari LLM (Cache-aware + Cross-Model Review)
 # ------------------------------------------------------------------------------
-# I task ausiliari LLM usano DeepSeek V4.1 Flash (cache read 0.003/1M).
-# web_extract e session_search non usano un LLM ausiliario.
+# - background_review resta su "auto" (deepseek-v4-pro): riusa la warm prompt cache
+#   della conversazione ($0.022/1M) invece di pagare un modello diverso a freddo.
+# - review (/review esplicito): usa claude-haiku-5-5 per code review cross-family.
+# - task isolati/brevi e vision: usano deepseek-v4.1-flash (legge immagini, cache $0.003/1M).
+# - web_extract e session_search sono deterministici (nessun LLM ausiliario).
 auxiliary:
+  background_review:
+    enabled: true
+    provider: "auto"
+    model: ""
+    max_input_tokens: 120000
+  review:
+    provider: "opencode-go"
+    model: "claude-haiku-5-5"
   compression:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
-  # Smart approvals: il classificatore di rischio usa Flash, non il modello principale.
   approval:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
@@ -41,35 +54,34 @@ auxiliary:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
-  # web_extract e session_search non usano un LLM ausiliario nelle versioni attuali:
-  # eventuali blocchi auxiliary.web_extract / auxiliary.session_search vengono ignorati.
-  background_review:
-    enabled: true
-    provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
-    reasoning_effort: "low"
-  # deepseek-v4-pro accetta solo testo: le foto inviate su Telegram vengono
-  # analizzate da questo modello ausiliario (deepseek-v4.1-flash legge immagini).
   vision:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
+  curator:
+    provider: "opencode-go"
+    model: "deepseek-v4.1-flash"
+    reasoning_effort: "low"
+  goal_judge:
+    provider: "opencode-go"
+    model: "deepseek-v4.1-flash"
+    reasoning_effort: "low"
+  memory_query_rewrite:
+    provider: "opencode-go"
+    model: "deepseek-v4.1-flash"
 
 # ------------------------------------------------------------------------------
-# 3. Ricerca Web & Estrazione Contenuti (Tavily: web_search + web_extract)
+# 3. Ricerca Web & Terminale Persistente
 # ------------------------------------------------------------------------------
 web:
   backend: "tavily"
 
+terminal:
+  cwd: "/opt/data/workspace"
+
 # ------------------------------------------------------------------------------
-# 4. Sistema di Memoria Persistente a 3 Livelli (Stile Muse)
+# 4. Memoria Persistente a 3 Livelli, Skills & Plugin Governance
 # ------------------------------------------------------------------------------
-# Livello 1 (Core Memory sempre iniettata nel prompt): MEMORY.md + USER.md.
-#   Alziamo i limiti default (2200/1375 pensati per piccoli modelli locali da 8k)
-#   a 6000/3000 caratteri (~3.200 token totali, leggerissimi su modelli da 1M con cache!).
-# Livello 2 (Archivio Storico Illimitato): database SQLite state.db con ricerca FTS5
-#   interrogato automaticamente tramite il tool session_search (nessun limite di caratteri!).
-# Livello 3 (Memoria Procedurale): cartella skills/ dove Hermes salva procedure imparate.
 memory:
   memory_enabled: true
   user_profile_enabled: true
@@ -78,14 +90,14 @@ memory:
   nudge_interval: 10
 
 skills:
-  creation_nudge_interval: 15
+  guard_agent_created: true
+
+plugins:
+  auto_apply: false
 
 # ------------------------------------------------------------------------------
 # 5. Protezione Plafond sui Modelli da 1 Milione di Token (Compression & Prune)
 # ------------------------------------------------------------------------------
-# Senza threshold_tokens, su un modello da 1M la compressione al 50% scatterebbe solo
-# a 500.000 token! Fissando 120.000 token + proactive_prune_tokens a 48.000 evitiamo
-# di rispedire vecchi estratti web giganti ad ogni messaggio su Telegram.
 compression:
   enabled: true
   threshold: 0.50
@@ -94,13 +106,28 @@ compression:
   idle_compact_after_seconds: 3600
 
 # ------------------------------------------------------------------------------
-# 6. UX Telegram Pulita (mostra quale tool sta usando e poi ripulisce i messaggi "Working...")
+# 6. UX Telegram Personalizzata & Boostata (Streaming, Reactions, Status, Pulizia)
 # ------------------------------------------------------------------------------
+streaming:
+  enabled: true
+
 display:
+  ephemeral_system_ttl: 15
+  tool_progress_command: true
+  tool_progress_grouping: "accumulate"
   platforms:
     telegram:
+      streaming: true
       tool_progress: "new"
       cleanup_progress: true
+
+telegram:
+  reactions: true
+  extra:
+    rich_messages: false
+    status_indicator: true
+    status_online: "🟢 Online"
+    status_offline: "⚪ Offline"
 
 # ------------------------------------------------------------------------------
 # 7. Sicurezza & Approvazione Comandi
@@ -110,12 +137,11 @@ approvals:
   timeout: 300
   cron_mode: "deny"
   unattended_mode: "deny"
-  # Hardening: terminal/file/code_execution/delegation restano attivi.
-  # Anti-leak incondizionato; solo force-push bloccato. Push normali: consentiti
-  # in chat attended (smart); cron/unattended restano deny.
   deny:
     - 'git push --force*'
     - 'git push*--force*'
+    - 'git push -f*'
+    - 'git push*-f *'
     - 'git push --mirror*'
     - 'git push*--mirror*'
     - '*printenv*'
@@ -125,8 +151,15 @@ approvals:
     - '*OPENCODE_GO_API_KEY*'
     - '*TELEGRAM_BOT_TOKEN*'
     - '*TAVILY_API_KEY*'
+    - '*API_SERVER_KEY*'
     - '*/opt/data/.env*'
     - '*/opt/data/auth.json*'
+    - '*gh auth token*'
+    - '*/.config/gh/*'
+    - '*hosts.yml*'
+    - '*google_token.json*'
+    - '*google_client_secret.json*'
+    - '*google_oauth_pending.json*'
     - '*curl*|*sh*'
     - '*wget*|*sh*'
 
@@ -136,9 +169,5 @@ security:
   redact_secrets: true
   redact_phone_numbers: true
 
-# Strumenti attivi su Telegram: preset completo stile Muse (memoria, storico, web Tavily,
-# foto, cron, skills, terminal/file/code_execution/delegation). Esclude solo il browser
-# Chromium pesante per restare leggero. Sicurezza: approvals.deny, redaction e allowlist.
-# Push normali consentiti in attended chat; force-push/mirror sempre bloccati.
 platform_toolsets:
   telegram: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution]

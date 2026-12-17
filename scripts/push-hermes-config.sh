@@ -20,8 +20,11 @@ for f in config.yaml SOUL.md; do
   [[ -f "$HERMES_DIR/$f" ]] || { echo "Manca hermes/$f - esegui prima scripts/init-hermes.sh" >&2; exit 1; }
   docker cp "$HERMES_DIR/$f" "$CONTAINER:/opt/data/$f"
   docker exec "$CONTAINER" chown hermes:hermes "/opt/data/$f"
+  docker exec "$CONTAINER" chmod 600 "/opt/data/$f"
   echo "[OK] Caricato $f"
 done
+
+docker exec -u hermes "$CONTAINER" mkdir -p /opt/data/workspace
 
 docker restart "$CONTAINER" >/dev/null
 echo "[OK] Hermes riavviato"
