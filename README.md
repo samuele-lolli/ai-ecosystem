@@ -1,12 +1,17 @@
 # Personal AI Ecosystem
 
-A self-hosted, security-hardened **Hermes Agent** stack in Docker, accessed from desktop browsers via the built-in **Web App** and from iOS/Android via the official **Hermes Mobile App** over private HTTPS.
+Your own private, 24/7 personal AI assistant powered by **Hermes Agent** in Docker—accessible from any desktop browser (**Web App**) and from the official **iOS / Android app**, at home or on the go.
 
-- **One container, one loopback port (`127.0.0.1:9120`):** `hermes gateway run` serves the prebuilt Web App and the authenticated Mobile App API with zero LAN or public port exposure.
-- **Private remote access:** [Tailscale Serve](https://tailscale.com/kb/1312/serve) provides automatic HTTPS (`https://<host>.<tailnet>.ts.net`) reachable only by your own tailnet devices, layered over Hermes's fail-closed `scrypt` login gate.
-- **24/7 personal assistant capabilities:** persistent memory (`USER.md`, `MEMORY.md`), SQLite FTS5 session search, automatic file checkpoints (`/rollback`), one-click app integrations (**Web App → Connect** for Google Calendar, Notion, Slack, etc.), E2E-encrypted mobile push notifications (`deliver: push`), optional opt-in phone tools (`mobile_device`), Tavily web search, and GitHub workflows.
+## What it can do
 
-This repository contains only templates, scripts, and documentation. **Secrets, password hashes, tokens, and runtime state are generated locally and never committed.**
+- **Chat from PC and phone:** use the built-in desktop Web App at your computer and the native Hermes Mobile App on your phone, with encrypted push notifications for replies, approvals, and reminders.
+- **Remember you over time:** learns your preferences, projects, and routines (`USER.md`, `MEMORY.md`) and searches past conversations whenever needed.
+- **Connect your everyday apps in 1 click:** link Google Calendar, Notion, Slack, and dozens of other tools directly from **Web App → Connect**—no manual API projects required.
+- **Stay proactive:** ask for scheduled morning briefings, reminders, or live web research (via Tavily) delivered straight to your phone.
+- **Help with code and GitHub:** inspect repositories, run commands in an isolated workspace, commit, and push—with automatic file snapshots (`/rollback`) so you can undo changes anytime.
+- **Stay private and under your control:** runs on your own machine with no public ports open to the internet; only your own devices can reach it over private Tailscale HTTPS + password sign-in.
+
+This repository contains only templates, scripts, and documentation. **Your passwords, API keys, and personal data stay local and are never committed to Git.**
 
 ---
 
@@ -17,34 +22,34 @@ ai-ecosystem/
 ├── README.md
 ├── .gitignore / .gitattributes
 ├── hermes/
-│   ├── docker-compose.yml        # Pinned Hermes image, 127.0.0.1:9120, 4 GB RAM cap, native volume
-│   ├── hermes.env.example        # Secret template -> hermes/hermes.env
-│   ├── config.example.yaml       # Initial Hermes config -> hermes/config.yaml
-│   └── SOUL.example.md           # Persona template -> hermes/SOUL.md
+│   ├── docker-compose.yml        # Pinned Hermes container, local port 9120, 4 GB RAM cap, persistent volume
+│   ├── hermes.env.example        # Credentials template -> hermes/hermes.env
+│   ├── config.example.yaml       # Initial assistant settings -> hermes/config.yaml
+│   └── SOUL.example.md           # Assistant personality template -> hermes/SOUL.md
 └── scripts/
-    ├── init-hermes.ps1 / .sh     # Bootstrap local files from templates (never overwrites)
-    └── push-hermes-config.ps1/.sh# Seed config.yaml & SOUL.md (0600, auto-backs up live copy)
+    ├── init-hermes.ps1 / .sh     # Create local files from templates (never overwrites)
+    └── push-hermes-config.ps1/.sh# Seed config.yaml & SOUL.md (auto-backs up live copy first)
 ```
 
 ---
 
-## Architecture and model routing
+## Models and capabilities
 
-All inference runs through **OpenCode Go** (`opencode-go`):
+To balance high answer quality with low token usage, heavy reasoning goes to the flagship model while fast background tasks (summarization, titles, image reading, approvals) use a lightweight model—all through a single **OpenCode Go** (`opencode-go`) subscription:
 
 | Task | Model / engine |
 |---|---|
-| Main chat, planning, and coding delegation | `deepseek-v4-pro` |
-| Automatic outage fallback | `gpt-6-luna` |
-| Post-turn memory/skill review (`background_review`) | Inherit `deepseek-v4-pro` (warm prompt cache, `120k` cap) |
+| Main chat, planning, and coding tasks | `deepseek-v4-pro` |
+| Automatic backup if the primary model is down | `gpt-6-luna` |
+| Post-turn memory & skill review (`background_review`) | Inherit `deepseek-v4-pro` (reuses warm prompt cache, `120k` cap) |
 | Explicit `/review` command | `claude-haiku-5-5` |
-| Compression, titles, vision, smart approval, curator, goal judge, query rewrite, MCP helper | `deepseek-v4.1-flash` |
-| Web search and extraction | Tavily (`web_extract` is deterministic, no auxiliary LLM) |
-| Session history search | SQLite FTS5 on demand (no auxiliary LLM) |
+| Compression, titles, images (`vision`), approvals, curator, query rewrite, MCP helper | `deepseek-v4.1-flash` |
+| Web search & page reading | Tavily (no extra LLM calls) |
+| Past chat search | Local SQLite search on demand (no extra LLM calls) |
 
-- **Enabled toolsets (`platform_toolsets.cli`):** `web`, `terminal` (`/opt/data/workspace`), `file`, `vision`, `skills`, `todo`, `cronjob`, `memory`, `session_search`, `clarify`, `delegation`, `code_execution`, `mobile_device`, `connections`.
-- **Disabled globally (`agent.disabled_toolsets` & plugins):** `browser`, `computer_use`, `image_gen`, `tts`, `kanban` (also excluded from scheduled cron runs), unused `google` LLM plugin, and background Kanban dispatcher (`kanban.dispatch_in_gateway: false`).
-- **Safety, context & 24/7 hygiene:** `checkpoints.enabled: true` takes automatic workspace snapshots before file edits (`/rollback`, auto-pruned after 7 days); `compression` bounds context at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to preserve prompt-cache hit rates; `sessions.auto_prune: true` prunes DB sessions older than 90 days.
+- **Included capabilities (`platform_toolsets.cli`):** web search, terminal (`/opt/data/workspace`), files, image analysis, skills, todos, scheduled reminders (`cronjob`), long-term memory, session search, delegation, code execution, opt-in phone tools (`mobile_device`), and 1-click app connectors (`connections`).
+- **Kept off by default to stay fast and lean:** headless Chromium `browser`, `computer_use`, voice TTS/STT, `image_gen`, unused `google` LLM plugin, and multi-agent Kanban dispatcher (`agent.disabled_toolsets` applies across Web App, Mobile, and scheduled jobs).
+- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, and automatic cleanup of inactive DB sessions older than 90 days (`sessions.auto_prune: true`).
 
 ---
 
