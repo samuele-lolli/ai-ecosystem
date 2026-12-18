@@ -61,7 +61,7 @@ To balance high answer quality with low token usage, heavy reasoning goes to the
 - A [Tailscale](https://tailscale.com) account (free personal tier) on your computer and phone
 - A [Tavily](https://app.tavily.com) API key (1,000 searches/month free)
 
-Tested versions: Hermes Agent **1.0.4**, Docker Compose **5.8.1**. The Hermes image is pinned by digest in `hermes/docker-compose.yml`.
+Tested versions: Hermes Agent **1.0.6**, Docker Compose **5.8.1**. The Hermes image is pinned by digest in `hermes/docker-compose.yml`.
 
 ### Windows first-time prerequisites
 
