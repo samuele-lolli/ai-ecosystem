@@ -103,17 +103,17 @@ memory:
   user_profile_enabled: true
   memory_char_limit: 6000
   user_char_limit: 3000
-  nudge_interval: 15
+  nudge_interval: 10
 
 skills:
   guard_agent_created: true
-  creation_nudge_interval: 20
+  creation_nudge_interval: 10
 
-# Pulizia e consolidamento periodico delle skill create dall'agente (ogni 14 giorni, solo a riposo).
+# Pulizia e consolidamento periodico delle skill create dall'agente (ogni 7 giorni, solo a riposo).
 # Usa `hermes curator pin <skill>` sulle skill personali fisse per proteggerle da merge/archiviazione.
 curator:
   enabled: true
-  interval_hours: 336
+  interval_hours: 168
   consolidate: true
 
 # Trascrizione vocale locale nativa (STT in entrata; TTS in uscita resta spento in disabled_toolsets).

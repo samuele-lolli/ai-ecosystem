@@ -41,7 +41,7 @@ To keep responses fast while keeping OpenCode Go token usage low, everyday chat,
 |---|---|
 | Main chat, planning, images, and coding tasks | `deepseek-v4.1-flash` (`reasoning_effort: low`, adjustable to `high` in Web App) |
 | Automatic backup if the primary model is down | `gpt-6-luna` |
-| Background memory/skill learning (`background_review`), biweekly `curator`, and `/review` | `claude-haiku-5-5` (compact digest + cross-family review) |
+| Background memory/skill learning (`background_review`), weekly `curator`, and `/review` | `claude-haiku-5-5` (compact digest + cross-family review) |
 | Compression, titles, images (`vision`), approvals, query rewrite, MCP helper | `deepseek-v4.1-flash` |
 | Voice note input (STT) | Local `faster-whisper` (`turbo`, Silero VAD, auto RAM unload after 5 min) |
 | Web search & page reading | Tavily (no extra LLM calls) |
@@ -49,7 +49,7 @@ To keep responses fast while keeping OpenCode Go token usage low, everyday chat,
 
 - **Included capabilities (`platform_toolsets.cli`):** web search, terminal (`/opt/data/workspace`), files, image analysis, local voice-note transcription (input only), skills, todos, scheduled reminders (`cronjob`), long-term memory, session search, delegation, code execution, opt-in phone tools (`mobile_device`), and 1-click app connectors (`connections`).
 - **Kept off by default to stay fast and lean:** headless Chromium `browser`, `computer_use`, voice `tts` output, `image_gen`, unused `google` LLM plugin, and multi-agent Kanban dispatcher (`agent.disabled_toolsets` applies across Web App, Mobile, and scheduled jobs).
-- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, biweekly skill curation (`curator.consolidate: true`), and automatic cleanup of inactive DB sessions older than 90 days (`sessions.auto_prune: true`).
+- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, weekly skill curation (`curator.consolidate: true`), and automatic cleanup of inactive DB sessions older than 90 days (`sessions.auto_prune: true`).
 
 ---
 
