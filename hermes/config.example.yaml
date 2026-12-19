@@ -14,10 +14,11 @@ timezone: "Europe/Rome"
 # ------------------------------------------------------------------------------
 model:
   provider: "opencode-go"
-  default: "deepseek-v4-pro"
+  default: "deepseek-v4.1-flash"
 
 agent:
-  reasoning_effort: "medium"
+  # Valori validi per deepseek-v4.1-flash: "low", "high", "max" (modificabile dalla Web App).
+  reasoning_effort: "low"
   # Disabilita globalmente i toolset pesanti/inutilizzati (Web App, Mobile, Cron e API interna).
   disabled_toolsets:
     - "browser"
@@ -32,18 +33,22 @@ fallback_providers:
     model: "gpt-6-luna"
 
 # ------------------------------------------------------------------------------
-# 2. Modelli Ausiliari LLM (Cache-aware + Cross-Model Review)
+# 2. Modelli Ausiliari LLM (3 modelli su OpenCode Go: Flash + Haiku 5.5 + GPT-6 Luna)
 # ------------------------------------------------------------------------------
-# - background_review resta su "auto" (deepseek-v4-pro): riusa la warm prompt cache
-#   della conversazione ($0.022/1M) invece di pagare un modello diverso a freddo.
-# - review (/review esplicito): usa claude-haiku-5-5 per code review cross-family.
-# - task isolati/brevi e vision: usano deepseek-v4.1-flash (legge immagini, cache $0.003/1M).
+# - background_review, curator e /review: usano claude-haiku-5-5 (cross-family, alta
+#   disciplina sulle regole di SOUL.md, $0.10/$0.50 per 1M entro 100k token per chiamata).
+#   Su modello diverso dal principale, background_review usa un digest compatto
+#   (ultimi 24 messaggi verbatim + riassunto dei precedenti); max_input_tokens: 120000
+#   limita la SOMMA totale del loop di review.
+# - compression resta su deepseek-v4.1-flash (riusa la cache della chat e scala fino a 1M).
+# - task isolati/brevi e vision: usano deepseek-v4.1-flash (multimodale, reasoning low).
 # - web_extract e session_search sono deterministici (nessun LLM ausiliario).
 auxiliary:
   background_review:
     enabled: true
-    provider: "auto"
-    model: ""
+    provider: "opencode-go"
+    model: "claude-haiku-5-5"
+    reasoning_effort: "medium"
     max_input_tokens: 120000
   review:
     provider: "opencode-go"
@@ -67,8 +72,8 @@ auxiliary:
     reasoning_effort: "low"
   curator:
     provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
-    reasoning_effort: "low"
+    model: "claude-haiku-5-5"
+    reasoning_effort: "medium"
   goal_judge:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
@@ -98,10 +103,30 @@ memory:
   user_profile_enabled: true
   memory_char_limit: 6000
   user_char_limit: 3000
-  nudge_interval: 10
+  nudge_interval: 15
 
 skills:
   guard_agent_created: true
+  creation_nudge_interval: 20
+
+# Pulizia e consolidamento periodico delle skill create dall'agente (ogni 14 giorni, solo a riposo).
+# Usa `hermes curator pin <skill>` sulle skill personali fisse per proteggerle da merge/archiviazione.
+curator:
+  enabled: true
+  interval_hours: 336
+  consolidate: true
+
+# Trascrizione vocale locale nativa (STT in entrata; TTS in uscita resta spento in disabled_toolsets).
+# Imposta language: "" per auto-detect o "en"/"it"; unload_after_idle_seconds libera RAM dopo 5 min.
+stt:
+  enabled: true
+  language: "it"
+  local:
+    model: "turbo"
+    device: "cpu"
+    compute_type: "int8"
+    vad: true
+    unload_after_idle_seconds: 300
 
 plugins:
   auto_apply: false

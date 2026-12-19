@@ -35,21 +35,21 @@ ai-ecosystem/
 
 ## Models and capabilities
 
-To balance high answer quality with low token usage, heavy reasoning goes to the flagship model while fast background tasks (summarization, titles, image reading, approvals) use a lightweight model—all through a single **OpenCode Go** (`opencode-go`) subscription:
+To keep responses fast while keeping OpenCode Go token usage low, everyday chat, vision, and fast helper tasks run on **`deepseek-v4.1-flash`** (`low` reasoning effort by default—switchable to `high` anytime in the Web App), self-improvement and code review use **`claude-haiku-5-5`** for strict instruction following, and **`gpt-6-luna`** acts as automatic fallback:
 
 | Task | Model / engine |
 |---|---|
-| Main chat, planning, and coding tasks | `deepseek-v4-pro` |
+| Main chat, planning, images, and coding tasks | `deepseek-v4.1-flash` (`reasoning_effort: low`, adjustable to `high` in Web App) |
 | Automatic backup if the primary model is down | `gpt-6-luna` |
-| Post-turn memory & skill review (`background_review`) | Inherit `deepseek-v4-pro` (reuses warm prompt cache, `120k` cap) |
-| Explicit `/review` command | `claude-haiku-5-5` |
-| Compression, titles, images (`vision`), approvals, curator, query rewrite, MCP helper | `deepseek-v4.1-flash` |
+| Background memory/skill learning (`background_review`), biweekly `curator`, and `/review` | `claude-haiku-5-5` (compact digest + cross-family review) |
+| Compression, titles, images (`vision`), approvals, query rewrite, MCP helper | `deepseek-v4.1-flash` |
+| Voice note input (STT) | Local `faster-whisper` (`turbo`, Silero VAD, auto RAM unload after 5 min) |
 | Web search & page reading | Tavily (no extra LLM calls) |
 | Past chat search | Local SQLite search on demand (no extra LLM calls) |
 
-- **Included capabilities (`platform_toolsets.cli`):** web search, terminal (`/opt/data/workspace`), files, image analysis, skills, todos, scheduled reminders (`cronjob`), long-term memory, session search, delegation, code execution, opt-in phone tools (`mobile_device`), and 1-click app connectors (`connections`).
-- **Kept off by default to stay fast and lean:** headless Chromium `browser`, `computer_use`, voice TTS/STT, `image_gen`, unused `google` LLM plugin, and multi-agent Kanban dispatcher (`agent.disabled_toolsets` applies across Web App, Mobile, and scheduled jobs).
-- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, and automatic cleanup of inactive DB sessions older than 90 days (`sessions.auto_prune: true`).
+- **Included capabilities (`platform_toolsets.cli`):** web search, terminal (`/opt/data/workspace`), files, image analysis, local voice-note transcription (input only), skills, todos, scheduled reminders (`cronjob`), long-term memory, session search, delegation, code execution, opt-in phone tools (`mobile_device`), and 1-click app connectors (`connections`).
+- **Kept off by default to stay fast and lean:** headless Chromium `browser`, `computer_use`, voice `tts` output, `image_gen`, unused `google` LLM plugin, and multi-agent Kanban dispatcher (`agent.disabled_toolsets` applies across Web App, Mobile, and scheduled jobs).
+- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, biweekly skill curation (`curator.consolidate: true`), and automatic cleanup of inactive DB sessions older than 90 days (`sessions.auto_prune: true`).
 
 ---
 
@@ -113,7 +113,7 @@ chmod +x scripts/*.sh
 ./scripts/init-hermes.sh
 ```
 
-Edit `hermes/SOUL.md` (replace `{{NOME}}` with your name) and fill `OPENCODE_GO_API_KEY` and `TAVILY_API_KEY` in `hermes/hermes.env`. If you are outside `Europe/Rome`, also update `TZ` in `hermes/hermes.env` and `timezone` in `hermes/config.yaml`.
+Edit `hermes/SOUL.md` (replace `{{NOME}}` with your name) and fill `OPENCODE_GO_API_KEY` and `TAVILY_API_KEY` in `hermes/hermes.env`. If you are outside `Europe/Rome` or speak another language, also update `TZ` in `hermes/hermes.env` plus `timezone` and `stt.language` in `hermes/config.yaml`.
 
 ### 3. Generate Web App & Mobile App credentials (no plaintext password on disk)
 
@@ -223,9 +223,9 @@ curl.exe -s -o NUL -w "%{http_code}\n" http://127.0.0.1:9120/api/sessions
 
 Hermes operates inside `/opt/data/workspace` (isolated from your host checkout).
 
-1. Install the official GitHub CLI (`gh`) once into the persistent `/opt/data/bin` directory:
+1. Install the official GitHub CLI (`gh`) once into the persistent `/opt/data/bin` directory (works in PowerShell, `bash`, and `zsh`):
    ```bash
-   docker exec -u hermes hermes-gateway sh -c 'set -e; ARCH=$(uname -m); [ "$ARCH" = "aarch64" ] && ARCH=arm64 || ARCH=amd64; VER=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | python -c "import sys,json; print(json.load(sys.stdin)[\"tag_name\"].lstrip(\"v\"))"); mkdir -p /opt/data/bin /tmp/gh-dl; curl -fsSL "https://github.com/cli/cli/releases/download/v${VER}/gh_${VER}_linux_${ARCH}.tar.gz" | tar -xz -C /tmp/gh-dl --strip-components=1; mv /tmp/gh-dl/bin/gh /opt/data/bin/gh; chmod +x /opt/data/bin/gh; rm -rf /tmp/gh-dl; gh --version'
+   docker exec -u hermes hermes-gateway python -c "import json,os,platform,shutil,tarfile,tempfile,urllib.request as u; a='arm64' if platform.machine() in ('aarch64','arm64') else 'amd64'; v=json.load(u.urlopen('https://api.github.com/repos/cli/cli/releases/latest'))['tag_name'].lstrip('v'); d=tempfile.mkdtemp(); t=os.path.join(d,'gh.tgz'); u.urlretrieve(f'https://github.com/cli/cli/releases/download/v{v}/gh_{v}_linux_{a}.tar.gz',t); tarfile.open(t).extractall(d,filter='data'); os.makedirs('/opt/data/bin',exist_ok=True); dst='/opt/data/bin/gh'; shutil.move(os.path.join(d,f'gh_{v}_linux_{a}','bin','gh'),dst); os.chmod(dst,0o755); shutil.rmtree(d); print('Installed gh',v)"
    ```
 2. Authenticate GitHub CLI once and configure Git identity:
    ```bash
