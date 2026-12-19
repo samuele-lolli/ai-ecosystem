@@ -49,7 +49,7 @@ To keep responses fast while keeping OpenCode Go token usage low, everyday chat,
 
 - **Included capabilities (`platform_toolsets.cli`):** web search, terminal (`/opt/data/workspace`), files, image analysis, local voice-note transcription (input only), skills, todos, scheduled reminders (`cronjob`), long-term memory, session search, delegation, code execution, opt-in phone tools (`mobile_device`), and 1-click app connectors (`connections`).
 - **Kept off by default to stay fast and lean:** headless Chromium `browser`, `computer_use`, voice `tts` output, `image_gen`, unused `google` LLM plugin, and multi-agent Kanban dispatcher (`agent.disabled_toolsets` applies across Web App, Mobile, and scheduled jobs).
-- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, weekly skill curation (`curator.consolidate: true`), and automatic cleanup of inactive DB sessions older than 90 days (`sessions.auto_prune: true`).
+- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, weekly skill curation (`curator.consolidate: true`), and full searchable chat history preserved in SQLite (`sessions.auto_prune: false`).
 
 ---
 

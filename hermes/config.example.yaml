@@ -151,9 +151,10 @@ telemetry:
     enabled: false
     send: false
 
-# Igiene DB per uso 24/7: archivia/pulisce vecchie sessioni > 90 giorni (non tocca il contesto attivo).
+# Storico DB: conserva tutte le chat ricercabili via session_search (niente eliminazione automatica).
+# Se in futuro vuoi potare vecchie chat manualmente: `hermes sessions prune --days 365`.
 sessions:
-  auto_prune: true
+  auto_prune: false
   retention_days: 90
   vacuum_after_prune: true
 
