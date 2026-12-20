@@ -61,7 +61,7 @@ To keep responses fast while keeping OpenCode Go token usage low, everyday chat,
 - A [Tailscale](https://tailscale.com) account (free personal tier) on your computer and phone
 - A [Tavily](https://app.tavily.com) API key (1,000 searches/month free)
 
-Tested versions: Hermes Agent **1.0.7**, Docker Compose **5.8.1**. The Hermes image is pinned by digest in `hermes/docker-compose.yml`.
+Tested versions: Hermes Agent **1.0.8**, Docker Compose **5.8.1**. The Hermes image is pinned by digest in `hermes/docker-compose.yml`.
 
 ### Windows first-time prerequisites
 

@@ -4,10 +4,10 @@
 # ==============================================================================
 services:
   gateway:
-    # Pin riproducibile: digest verificato dell'immagine stabile testata (Hermes v1.0.7).
+    # Pin riproducibile: digest verificato dell'immagine stabile testata (Hermes v1.0.8).
     # Per aggiornare: docker pull nousresearch/hermes-agent:v<X.Y.Z>, verificare hermes --version,
     # poi sostituire il digest con quello nuovo e riavviare.
-    image: nousresearch/hermes-agent@sha256:23c880e74ba785f7a6a39455a712bf2a1d4c798d63aa29034919a1464383c68f
+    image: nousresearch/hermes-agent@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0
     container_name: hermes-gateway
     restart: unless-stopped
     # Evita SIGKILL prematuri (default 10s) durante lo shutdown di s6 + WebSocket Webapp.
