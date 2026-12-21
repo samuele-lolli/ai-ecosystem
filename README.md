@@ -35,13 +35,14 @@ ai-ecosystem/
 
 ## Models and capabilities
 
-To keep responses fast while keeping OpenCode Go token usage low, everyday chat, vision, and fast helper tasks run on **`deepseek-v4.1-flash`** (`low` reasoning effort by default—switchable to `high` anytime in the Web App), self-improvement and code review use **`claude-haiku-5-5`** for strict instruction following, and **`gpt-6-luna`** acts as automatic fallback:
+To keep responses fast while keeping OpenCode Go token usage low, everyday chat, vision, and fast helper tasks run on **`deepseek-v4.1-flash`** (`low` reasoning effort by default—switchable to `high` anytime in the Web App), the weekly curator and `/review` use **`claude-haiku-5-5`** for strict instruction following, and **`gpt-6-luna`** acts as automatic fallback:
 
 | Task | Model / engine |
 |---|---|
 | Main chat, planning, images, and coding tasks | `deepseek-v4.1-flash` (`reasoning_effort: low`, adjustable to `high` in Web App) |
 | Automatic backup if the primary model is down | `gpt-6-luna` |
-| Background memory/skill learning (`background_review`), weekly `curator`, and `/review` | `claude-haiku-5-5` (compact digest + cross-family review) |
+| Post-turn `background_review` loop | **Disabled** (`auxiliary.background_review.enabled: false`) — memory/skills written only on explicit request; model kept configured (`claude-haiku-5-5`) for manual re-enable |
+| Weekly `curator` (prune-only, `consolidate: false`) and `/review` | `claude-haiku-5-5` (compact digest + cross-family review) |
 | Compression, titles, images (`vision`), approvals, query rewrite, MCP helper | `deepseek-v4.1-flash` |
 | Voice note input (STT) | Local `faster-whisper` (`turbo`, Silero VAD, auto RAM unload after 5 min) |
 | Web search & page reading | Tavily (no extra LLM calls) |
@@ -49,7 +50,7 @@ To keep responses fast while keeping OpenCode Go token usage low, everyday chat,
 
 - **Included capabilities (`platform_toolsets.cli`):** web search, terminal (`/opt/data/workspace`), files, image analysis, local voice-note transcription (input only), skills, todos, scheduled reminders (`cronjob`), long-term memory, session search, delegation, code execution, opt-in phone tools (`mobile_device`), and 1-click app connectors (`connections`).
 - **Kept off by default to stay fast and lean:** headless Chromium `browser`, `computer_use`, voice `tts` output, `image_gen`, unused `google` LLM plugin, and multi-agent Kanban dispatcher (`agent.disabled_toolsets` applies across Web App, Mobile, and scheduled jobs).
-- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, weekly skill curation (`curator.consolidate: true`), and full searchable chat history preserved in SQLite (`sessions.auto_prune: false`).
+- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, weekly skill curation in prune-only mode (`curator.consolidate: false` — no LLM merge pass, stale skills archived only), and full searchable chat history preserved in SQLite (`sessions.auto_prune: false`). The post-turn background review loop is disabled (`auxiliary.background_review.enabled: false`): memory and skills are written only on explicit in-chat request, never automatically.
 
 ---
 

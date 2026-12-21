@@ -15,6 +15,8 @@ timezone: "Europe/Rome"
 model:
   provider: "opencode-go"
   default: "deepseek-v4.1-flash"
+  base_url: https://opencode.ai/zen/go/v1
+  api_mode: chat_completions
 
 agent:
   # Valori validi per deepseek-v4.1-flash: "low", "high", "max" (modificabile dalla Web App).
@@ -35,8 +37,13 @@ fallback_providers:
 # ------------------------------------------------------------------------------
 # 2. Modelli Ausiliari LLM (3 modelli su OpenCode Go: Flash + Haiku 5.5 + GPT-6 Luna)
 # ------------------------------------------------------------------------------
-# - background_review, curator e /review: usano claude-haiku-5-5 (cross-family, alta
-#   disciplina sulle regole di SOUL.md, $0.10/$0.50 per 1M entro 100k token per chiamata).
+# - background_review: DISATTIVATA (`enabled: false`). Il loop automatico post-turn
+#   riscriveva MEMORY.md/USER.md e le skill senza approvazione: per tenere il
+#   self-improving sotto controllo si salva solo su richiesta esplicita in chat
+#   (vedi issue NousResearch/hermes-agent#173233). Resta configurata (Haiku 5.5)
+#   per riattivarla con un flag; `/refine` esplicito resta disponibile.
+# - curator e /review: usano claude-haiku-5-5 (cross-family, alta disciplina sulle
+#   regole di SOUL.md, $0.10/$0.50 per 1M entro 100k token per chiamata).
 #   Su modello diverso dal principale, background_review usa un digest compatto
 #   (ultimi 24 messaggi verbatim + riassunto dei precedenti); max_input_tokens: 120000
 #   limita la SOMMA totale del loop di review.
@@ -45,7 +52,7 @@ fallback_providers:
 # - web_extract e session_search sono deterministici (nessun LLM ausiliario).
 auxiliary:
   background_review:
-    enabled: true
+    enabled: false
     provider: "opencode-go"
     model: "claude-haiku-5-5"
     reasoning_effort: "medium"
@@ -101,20 +108,53 @@ terminal:
 memory:
   memory_enabled: true
   user_profile_enabled: true
-  memory_char_limit: 6000
-  user_char_limit: 3000
+  memory_char_limit: 2200
+  user_char_limit: 1375
   nudge_interval: 10
 
 skills:
   guard_agent_created: true
   creation_nudge_interval: 10
+  disabled:
+    - architecture-diagram
+    - arxiv
+    - ascii-video
+    - baoyu-infographic
+    - claude-code
+    - claude-design
+    - codebase-inspection
+    - codex
+    - competitor-news-monitor
+    - computer-use
+    - document-to-action-items
+    - dogfood
+    - email-inbox-triage
+    - himalaya
+    - humanizer
+    - manim-video
+    - meeting-action-items
+    - microsoft-office
+    - obsidian
+    - p5js
+    - popular-web-designs
+    - requesting-code-review
+    - sdlc-review
+    - simplify-code
+    - songwriting-and-ai-music
+    - spike
+    - systematic-debugging
+    - teams-meeting-pipeline
+    - test-driven-development
+    - xurl
 
-# Pulizia e consolidamento periodico delle skill create dall'agente (ogni 7 giorni, solo a riposo).
-# Usa `hermes curator pin <skill>` sulle skill personali fisse per proteggerle da merge/archiviazione.
+# Pulizia periodica delle skill create dall'agente (ogni 7 giorni, solo a riposo).
+# `consolidate: false` = prune-only: marca stale/archivia le inutilizzate, nessun
+# merge LLM in umbrella (pass opt-in, 50-100 chiamate API a giro).
+# Usa `hermes curator pin <skill>` sulle skill personali fisse per proteggerle.
 curator:
   enabled: true
   interval_hours: 168
-  consolidate: true
+  consolidate: false
 
 # Trascrizione vocale locale nativa (STT in entrata; TTS in uscita resta spento in disabled_toolsets).
 # Imposta language: "" per auto-detect o "en"/"it"; unload_after_idle_seconds libera RAM dopo 5 min.
@@ -238,3 +278,20 @@ security:
 # - mobile_device abilita i tool nativi del telefono (restano comunque opt-in sull'app).
 platform_toolsets:
   cli: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution, mobile_device, connections]
+
+# Chat vocale a catena (STT -> LLM -> TTS sulla Web App/App Mobile).
+voice:
+  voice_chat_mode: chained
+
+display:
+  pet:
+    enabled: true
+    slug: giant-panda
+    scale: 0.55
+
+tts:
+  edge:
+    voice: it-IT-IsabellaNeural
+
+wake_word:
+  enabled: false
