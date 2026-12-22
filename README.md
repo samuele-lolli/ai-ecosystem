@@ -42,10 +42,10 @@ To keep responses fast on the $10 OpenCode Go plan, everyday chat, vision, and h
 | Main chat, planning, images, and coding tasks | `muse-ember-1.1` (`reasoning_effort: low`) |
 | Automatic backup if the primary model is down | `deepseek-v4.1-flash` |
 | Post-turn `background_review` loop | **Disabled** (`auxiliary.background_review.enabled: false`) — memory/skills written only on explicit request; model kept configured (`muse-ember-1.1`, `low`) so a later re-enable does not start from Haiku |
-| Weekly `curator` (prune-only, `consolidate: false` → 0 LLM calls) and `/review` | `muse-ember-1.1` (`delegation.reasoning_effort: low` for `/review` and subagents) |
+| Weekly `curator` (prune-only, `consolidate: false` → 0 LLM calls) and `/review` | `muse-ember-1.1` (`/review` and subagents inherit the active chat's reasoning effort — `low` by default) |
 | Compression | `deepseek-v4.1-flash` (`low`) — must finish the summary rather than abstain |
-| Images (`vision`) and external memory query rewrite | `muse-ember-1.1` (`low` on `vision`) |
-| Fast helpers (`approval`, `title_generation`, `goal_judge`, `mcp`) | `muse-ember-1.1` (`minimal` reasoning effort — avoids wasted thinking tokens on short tasks) |
+| Images (`vision`), approvals, goal judge, MCP helper, query rewrite | `muse-ember-1.1` (`low`) |
+| Session titles (`title_generation`) | `muse-ember-1.1` (`minimal`) |
 | Post-turn composer prompt suggestions | **Disabled** (`display.prompt_suggestions: false`) — avoids extra full-context replay calls after every turn |
 | Voice note input (STT) | Local `faster-whisper` (`turbo`, Silero VAD, auto RAM unload after 5 min) |
 | Web search & page reading | Tavily (no extra LLM calls) |

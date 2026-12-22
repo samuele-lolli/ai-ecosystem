@@ -30,10 +30,6 @@ agent:
     - "tts"
     - "kanban"
 
-# Effort di ragionamento per subagent e /review (auxiliary.review non legge un proprio reasoning_effort).
-delegation:
-  reasoning_effort: "low"
-
 # Paracadute automatico in caso di errore 5xx/timeout sull'endpoint primario.
 fallback_providers:
   - provider: "opencode-go"
@@ -48,9 +44,8 @@ fallback_providers:
 #   a low, cosi' una riattivazione non riparte da Haiku.
 # - compression resta su Flash: deve finire il riassunto e non astenersi.
 # - curator resta prune-only (consolidate: false = 0 chiamate LLM); /review usa
-#   Ember ed eredita delegation.reasoning_effort ("low").
-# - approval, title_generation, goal_judge, mcp usano "minimal" su Ember per
-#   evitare token di reasoning inutili su task brevi/binari.
+#   Ember ed eredita il reasoning_effort della chat corrente (low di default).
+# - title_generation usa "minimal" su Ember; gli altri helper restano a "low".
 # - web_extract e session_search sono deterministici (nessun LLM ausiliario).
 auxiliary:
   background_review:
@@ -69,7 +64,7 @@ auxiliary:
   approval:
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "minimal"
+    reasoning_effort: "low"
   title_generation:
     enabled: true
     provider: "opencode-go"
@@ -86,14 +81,14 @@ auxiliary:
   goal_judge:
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "minimal"
+    reasoning_effort: "low"
   memory_query_rewrite:
     provider: "opencode-go"
     model: "muse-ember-1.1"
   mcp:
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "minimal"
+    reasoning_effort: "low"
 
 # ------------------------------------------------------------------------------
 # 3. Ricerca Web & Terminale Persistente
