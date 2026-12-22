@@ -35,15 +35,16 @@ ai-ecosystem/
 
 ## Models and capabilities
 
-To keep responses fast while keeping OpenCode Go token usage low, everyday chat, vision, and fast helper tasks run on **`deepseek-v4.1-flash`** (`low` reasoning effort by default—switchable to `high` anytime in the Web App), the weekly curator and `/review` use **`claude-haiku-5-5`** for strict instruction following, and **`gpt-6-luna`** acts as automatic fallback:
+To keep responses fast on the $10 OpenCode Go plan, everyday chat, vision, and helper tasks run on **`muse-ember-1.1`** (`low` reasoning effort by default). **`deepseek-v4.1-flash`** is the automatic fallback and the compression model. Haiku and GPT-6 Luna are not in the routing:
 
 | Task | Model / engine |
 |---|---|
-| Main chat, planning, images, and coding tasks | `deepseek-v4.1-flash` (`reasoning_effort: low`, adjustable to `high` in Web App) |
-| Automatic backup if the primary model is down | `gpt-6-luna` |
-| Post-turn `background_review` loop | **Disabled** (`auxiliary.background_review.enabled: false`) — memory/skills written only on explicit request; model kept configured (`claude-haiku-5-5`) for manual re-enable |
-| Weekly `curator` (prune-only, `consolidate: false`) and `/review` | `claude-haiku-5-5` (compact digest + cross-family review) |
-| Compression, titles, images (`vision`), approvals, query rewrite, MCP helper | `deepseek-v4.1-flash` |
+| Main chat, planning, images, and coding tasks | `muse-ember-1.1` (`reasoning_effort: low`) |
+| Automatic backup if the primary model is down | `deepseek-v4.1-flash` |
+| Post-turn `background_review` loop | **Disabled** (`auxiliary.background_review.enabled: false`) — memory/skills written only on explicit request; model kept configured (`muse-ember-1.1`, `low`) so a later re-enable does not start from Haiku |
+| Weekly `curator` (prune-only, `consolidate: false`) and `/review` | `muse-ember-1.1` (`low`) |
+| Compression | `deepseek-v4.1-flash` (`low`) — must finish the summary rather than abstain |
+| Titles, images (`vision`), approvals, goal judge, query rewrite, MCP helper | `muse-ember-1.1` (`low`) |
 | Voice note input (STT) | Local `faster-whisper` (`turbo`, Silero VAD, auto RAM unload after 5 min) |
 | Web search & page reading | Tavily (no extra LLM calls) |
 | Past chat search | Local SQLite search on demand (no extra LLM calls) |

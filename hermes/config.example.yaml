@@ -14,12 +14,13 @@ timezone: "Europe/Rome"
 # ------------------------------------------------------------------------------
 model:
   provider: "opencode-go"
-  default: "deepseek-v4.1-flash"
+  default: "muse-ember-1.1"
   base_url: https://opencode.ai/zen/go/v1
   api_mode: chat_completions
 
 agent:
-  # Valori validi per deepseek-v4.1-flash: "low", "high", "max" (modificabile dalla Web App).
+  # Default dell'agente. Ember accetta minimal/low/medium/high/xhigh/max;
+  # Flash (compressione e fallback) accetta low/high/max. Cambiabile dalla Web App.
   reasoning_effort: "low"
   # Disabilita globalmente i toolset pesanti/inutilizzati (Web App, Mobile, Cron e API interna).
   disabled_toolsets:
@@ -32,65 +33,61 @@ agent:
 # Paracadute automatico in caso di errore 5xx/timeout sull'endpoint primario.
 fallback_providers:
   - provider: "opencode-go"
-    model: "gpt-6-luna"
+    model: "deepseek-v4.1-flash"
 
 # ------------------------------------------------------------------------------
-# 2. Modelli Ausiliari LLM (3 modelli su OpenCode Go: Flash + Haiku 5.5 + GPT-6 Luna)
+# 2. Modelli Ausiliari LLM (OpenCode Go: Ember principale, Flash per compressione e fallback)
 # ------------------------------------------------------------------------------
-# - background_review: DISATTIVATA (`enabled: false`). Il loop automatico post-turn
-#   riscriveva MEMORY.md/USER.md e le skill senza approvazione: per tenere il
-#   self-improving sotto controllo si salva solo su richiesta esplicita in chat
-#   (vedi issue NousResearch/hermes-agent#173233). Resta configurata (Haiku 5.5)
-#   per riattivarla con un flag; `/refine` esplicito resta disponibile.
-# - curator e /review: usano claude-haiku-5-5 (cross-family, alta disciplina sulle
-#   regole di SOUL.md, $0.10/$0.50 per 1M entro 100k token per chiamata).
-#   Su modello diverso dal principale, background_review usa un digest compatto
-#   (ultimi 24 messaggi verbatim + riassunto dei precedenti); max_input_tokens: 120000
-#   limita la SOMMA totale del loop di review.
-# - compression resta su deepseek-v4.1-flash (riusa la cache della chat e scala fino a 1M).
-# - task isolati/brevi e vision: usano deepseek-v4.1-flash (multimodale, reasoning low).
+# - Principale: muse-ember-1.1 a low. Fallback: deepseek-v4.1-flash.
+# - background_review: DISATTIVATA. Il loop post-turn riscriveva memoria e skill
+#   senza approvazione (NousResearch/hermes-agent#173233). Modello tenuto su Ember
+#   a low, cosi' una riattivazione non riparte da Haiku.
+# - compression resta su Flash: deve finire il riassunto e non astenersi.
+# - curator e /review: Ember a low. Curator resta prune-only (consolidate: false).
 # - web_extract e session_search sono deterministici (nessun LLM ausiliario).
 auxiliary:
   background_review:
     enabled: false
     provider: "opencode-go"
-    model: "claude-haiku-5-5"
-    reasoning_effort: "medium"
+    model: "muse-ember-1.1"
+    reasoning_effort: "low"
     max_input_tokens: 120000
   review:
     provider: "opencode-go"
-    model: "claude-haiku-5-5"
+    model: "muse-ember-1.1"
+    reasoning_effort: "low"
   compression:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
   approval:
     provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
+    model: "muse-ember-1.1"
     reasoning_effort: "low"
   title_generation:
     enabled: true
     provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
+    model: "muse-ember-1.1"
     reasoning_effort: "low"
   vision:
     provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
+    model: "muse-ember-1.1"
     reasoning_effort: "low"
   curator:
     provider: "opencode-go"
-    model: "claude-haiku-5-5"
-    reasoning_effort: "medium"
+    model: "muse-ember-1.1"
+    reasoning_effort: "low"
   goal_judge:
     provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
+    model: "muse-ember-1.1"
     reasoning_effort: "low"
   memory_query_rewrite:
     provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
+    model: "muse-ember-1.1"
+    reasoning_effort: "low"
   mcp:
     provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
+    model: "muse-ember-1.1"
     reasoning_effort: "low"
 
 # ------------------------------------------------------------------------------
