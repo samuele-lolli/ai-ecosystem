@@ -30,6 +30,10 @@ agent:
     - "tts"
     - "kanban"
 
+# Effort di ragionamento per subagent e /review (auxiliary.review non legge un proprio reasoning_effort).
+delegation:
+  reasoning_effort: "low"
+
 # Paracadute automatico in caso di errore 5xx/timeout sull'endpoint primario.
 fallback_providers:
   - provider: "opencode-go"
@@ -43,7 +47,10 @@ fallback_providers:
 #   senza approvazione (NousResearch/hermes-agent#173233). Modello tenuto su Ember
 #   a low, cosi' una riattivazione non riparte da Haiku.
 # - compression resta su Flash: deve finire il riassunto e non astenersi.
-# - curator e /review: Ember a low. Curator resta prune-only (consolidate: false).
+# - curator resta prune-only (consolidate: false = 0 chiamate LLM); /review usa
+#   Ember ed eredita delegation.reasoning_effort ("low").
+# - approval, title_generation, goal_judge, mcp usano "minimal" su Ember per
+#   evitare token di reasoning inutili su task brevi/binari.
 # - web_extract e session_search sono deterministici (nessun LLM ausiliario).
 auxiliary:
   background_review:
@@ -55,7 +62,6 @@ auxiliary:
   review:
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "low"
   compression:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
@@ -63,12 +69,12 @@ auxiliary:
   approval:
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "low"
+    reasoning_effort: "minimal"
   title_generation:
     enabled: true
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "low"
+    reasoning_effort: "minimal"
   vision:
     provider: "opencode-go"
     model: "muse-ember-1.1"
@@ -80,15 +86,14 @@ auxiliary:
   goal_judge:
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "low"
+    reasoning_effort: "minimal"
   memory_query_rewrite:
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "low"
   mcp:
     provider: "opencode-go"
     model: "muse-ember-1.1"
-    reasoning_effort: "low"
+    reasoning_effort: "minimal"
 
 # ------------------------------------------------------------------------------
 # 3. Ricerca Web & Terminale Persistente
@@ -281,6 +286,8 @@ voice:
   voice_chat_mode: chained
 
 display:
+  # Disabilita le chiamate LLM automatiche a fine turno per i suggerimenti fantasma nel composer.
+  prompt_suggestions: false
   pet:
     enabled: true
     slug: giant-panda
