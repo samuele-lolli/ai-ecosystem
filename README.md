@@ -395,7 +395,7 @@ Saves three archives into `$HOME/hermes-backups` (outside Git — **contains cre
 - **Restore Hermes onto a fresh/stopped host:**
   ```bash
   (cd hermes && docker compose stop gateway)
-  IMAGE=$(awk '/nousresearch\/hermes-agent/{print $2; exit}' hermes/docker-compose.yml)
+  IMAGE=$(awk '/^[[:space:]]*image:[[:space:]]*nousresearch\/hermes-agent/{print $2; exit}' hermes/docker-compose.yml)
   docker run --rm -u 10000:10000 --entrypoint /opt/hermes/bin/hermes -v hermes_data:/opt/data -v "$HOME/hermes-backups:/backups:ro" "$IMAGE" import --force /backups/<hermes-backup>.zip
   docker run --rm --entrypoint sh -v hermes_data:/opt/data "$IMAGE" -c "chmod +x /opt/data/bin/* 2>/dev/null || true"
   (cd hermes && docker compose up -d gateway)
