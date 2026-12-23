@@ -19,7 +19,7 @@ model:
   api_mode: chat_completions
 
 agent:
-  # Default: low. Livelli sicuri su deepseek-v4.1-flash in Hermes 1.0.8: low, high, max
+  # Default: low. Livelli sicuri su deepseek-v4.1-flash in Hermes 1.1.0: low, high, max
   # (evitare medium non dichiarato su Go e none in chat per issue #80833).
   reasoning_effort: "low"
   # Passa le immagini allegate dall'utente direttamente al modello nativo (evita la doppia chiamata vision_analyze).
@@ -327,3 +327,8 @@ tts:
 
 wake_word:
   enabled: false
+
+# Tetto prudenziale per /goal (in v1.1.0 il default e' salito da 20 a 250 turni;
+# puoi sempre estendere una singola esecuzione con `/goal continue`).
+goals:
+  max_turns: 40

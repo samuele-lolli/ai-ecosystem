@@ -12,7 +12,7 @@ The stack runs 3 isolated containers on a deterministic internal Docker bridge (
 
 | Container | Pinned Image | Role | Loopback Ports | Steady-State RAM |
 | :--- | :--- | :--- | :--- | :---: |
-| **`hermes-gateway`** | Hermes Agent `v1.0.8` | Assistant runtime, Web App, Mobile App gateway, cron scheduler, tools, local STT (`faster-whisper`) | `127.0.0.1:9120` | `~700–800 MiB` |
+| **`hermes-gateway`** | Hermes Agent `v1.1.0` | Assistant runtime, Web App, Mobile App gateway, cron scheduler, tools, local STT (`faster-whisper`) | `127.0.0.1:9120` | `~700–800 MiB` |
 | **`hindsight`** | Vectorize Hindsight `v1.4.1` (MIT) | Long-term memory engine, 4-way hybrid retrieval, nightly Mental Models, Constellation Graph UI (`:9999`), local CPU embeddings & reranker | `127.0.0.1:8888` (API)<br>`127.0.0.1:9999` (UI) | `~1.8–2.3 GiB` |
 | **`hindsight-db`** | PostgreSQL `18.7` + `pgvector` | Persistent storage for facts, observations, entities, Mental Models, and audit logs | *Internal only* | `~70–95 MiB` |
 
@@ -43,7 +43,7 @@ Everyday inference routes through [OpenCode Go](https://opencode.ai) (\$10/mo), 
 | Web search & page extraction | Tavily | 1,000 searches/month free |
 | Optional weekly skill review cron | `opencode-go/kimi-k3.1-pro` | `high`, gated by 0-token `--monitor-script`, silent `local` delivery |
 
-**Built-in cost & noise guardrails:** `auxiliary.background_review.enabled: false`, `curator.consolidate: false`, `display.prompt_suggestions: false`, `memory.nudge_interval: 0`, `skills.creation_nudge_interval: 0`, `compression.proactive_prune_tokens: 0` (preserves warm prompt cache), `retain_cron: false`, `recall_cron: false`, `refresh_after_consolidation: false`, and 30-day Hindsight LLM trace logging (`HINDSIGHT_API_LLM_TRACE_RETENTION_DAYS=30`).
+**Built-in cost & noise guardrails:** `auxiliary.background_review.enabled: false`, `curator.consolidate: false`, `display.prompt_suggestions: false`, `plugins.auto_apply: false` (keeps daily plugin auto-updates off), `goals.max_turns: 40`, `memory.nudge_interval: 0`, `skills.creation_nudge_interval: 0`, `compression.proactive_prune_tokens: 0` (preserves warm prompt cache; `compression.prepare_ahead` runs near 120k), `retain_cron: false`, `recall_cron: false`, `refresh_after_consolidation: false`, and 30-day Hindsight LLM trace logging (`HINDSIGHT_API_LLM_TRACE_RETENTION_DAYS=30`).
 
 ---
 
@@ -54,7 +54,7 @@ ai-ecosystem/
 ├── README.md
 ├── .gitignore / .gitattributes
 ├── hermes/
-│   ├── docker-compose.yml             # Pinned Hermes v1.0.8 + Hindsight v1.4.1 + Postgres 18 (pgvector)
+│   ├── docker-compose.yml             # Pinned Hermes v1.1.0 + Hindsight v1.4.1 + Postgres 18 (pgvector)
 │   ├── hermes.env.example             # Hermes secrets template -> hermes/hermes.env
 │   ├── hindsight.env.example          # Hindsight + Postgres env template -> hermes/hindsight.env
 │   ├── hindsight-bank-template.json   # Bank manifest (3 Mental Models, 3 Directives, anti-secret redaction)
@@ -78,7 +78,7 @@ ai-ecosystem/
 - A **[Tavily](https://app.tavily.com)** API key (free tier: 1,000 searches/month)
 - A **[Tailscale](https://tailscale.com)** account (free personal tier) on your computer and phone
 
-Tested versions: Hermes Agent **1.0.8**, Hindsight **1.4.1**, PostgreSQL **18.7** (`pgvector`), Docker Compose **5.8.1**. All container images are pinned by immutable SHA-256 digest in `hermes/docker-compose.yml`.
+Tested versions: Hermes Agent **1.1.0**, Hindsight **1.4.1**, PostgreSQL **18.7** (`pgvector`), Docker Compose **5.8.1**. All container images are pinned by immutable SHA-256 digest in `hermes/docker-compose.yml`.
 
 ### Windows First-Time Prerequisites
 
