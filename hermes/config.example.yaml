@@ -316,12 +316,3 @@ tts:
 
 wake_word:
   enabled: false
-
-# Scorciatoie slash personalizzate (disponibili in Web App, Mobile App e CLI).
-# Supportano type: alias (rilancia uno slash command o una skill) e type: exec (comando shell locale).
-# Nota: per type: alias omettere lo "/" iniziale nel campo target.
-# quick_commands:
-#   recap:
-#     type: alias
-#     target: "my-status-skill Riepilogo rapido di calendario, promemoria e cose da fare."
-#     description: "Recap rapido giornaliero"
