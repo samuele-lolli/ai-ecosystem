@@ -34,12 +34,21 @@ services:
     environment:
       - HERMES_UID=10000
       - HERMES_GID=10000
-      # HOME persistente: allineato a /opt/data (stesso HOME forzato da main-wrapper.sh)
-      # cosi' sia il demone gateway sia docker exec vedono gh e .gitconfig nello stesso percorso.
+      # HOME persistente: allineato a /opt/data per docker exec; i subprocess del tool terminal
+      # usano l'isolamento /opt/data/home, quindi GH_CONFIG_DIR e GIT_CONFIG_GLOBAL condividono
+      # gh e .gitconfig senza esporre /opt/data/.env o auth.json come ~.
       - HOME=/opt/data
+      - GH_CONFIG_DIR=/opt/data/.config/gh
+      - GIT_CONFIG_GLOBAL=/opt/data/.gitconfig
       # Include gli strumenti CLI installati nel volume (es. gh per GitHub).
-      - PATH=/opt/data/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      - PATH=/opt/data/bin:/opt/data/.local/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "/opt/hermes/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9120/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     # Log rotation esplicita: evita che i log Docker riempiano il disco (anche su VPS).
     logging:
       driver: local

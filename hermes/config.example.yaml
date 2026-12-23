@@ -14,15 +14,18 @@ timezone: "Europe/Rome"
 # ------------------------------------------------------------------------------
 model:
   provider: "opencode-go"
-  default: "muse-ember-1.1"
+  default: "deepseek-v4.1-flash"
   base_url: https://opencode.ai/zen/go/v1
   api_mode: chat_completions
 
 agent:
-  # Default dell'agente. Ember accetta minimal/low/medium/high/xhigh/max;
-  # Flash (compressione e fallback) accetta low/high/max. Cambiabile dalla Web App.
+  # Default: low. Livelli sicuri su deepseek-v4.1-flash in Hermes 1.0.8: low, high, max
+  # (evitare medium non dichiarato su Go e none in chat per issue #80833).
   reasoning_effort: "low"
+  # Passa le immagini allegate dall'utente direttamente al modello nativo (evita la doppia chiamata vision_analyze).
+  image_input_mode: "native"
   # Disabilita globalmente i toolset pesanti/inutilizzati (Web App, Mobile, Cron e API interna).
+  # Nota: disabilitare "tts" toglie solo il tool LLM autonomo, NON la chat vocale chained.
   disabled_toolsets:
     - "browser"
     - "computer_use"
@@ -33,61 +36,64 @@ agent:
 # Paracadute automatico in caso di errore 5xx/timeout sull'endpoint primario.
 fallback_providers:
   - provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
+    model: "muse-ember-1.1"
 
 # ------------------------------------------------------------------------------
-# 2. Modelli Ausiliari LLM (OpenCode Go: Ember principale, Flash per compressione e fallback)
+# 2. Modelli Ausiliari LLM (OpenCode Go: DeepSeek V4.1 Flash principale, Ember fallback)
 # ------------------------------------------------------------------------------
-# - Principale: muse-ember-1.1 a low. Fallback: deepseek-v4.1-flash.
-# - background_review: DISATTIVATA. Il loop post-turn riscriveva memoria e skill
-#   senza approvazione (NousResearch/hermes-agent#173233). Modello tenuto su Ember
-#   a low, cosi' una riattivazione non riparte da Haiku.
-# - compression resta su Flash: deve finire il riassunto e non astenersi.
-# - curator resta prune-only (consolidate: false = 0 chiamate LLM); /review usa
-#   Ember ed eredita il reasoning_effort della chat corrente (low di default).
-# - title_generation usa "minimal" su Ember; gli altri helper restano a "low".
-# - web_extract e session_search sono deterministici (nessun LLM ausiliario).
+# - Principale: deepseek-v4.1-flash a low ($100/mese Go, ZDR, rispetta reasoning_effort).
+#   Fallback: muse-ember-1.1 ($60/mese).
+# - background_review: DISATTIVATA (NousResearch/hermes-agent#173233). Nessun
+#   reasoning_effort esplicito sul same-model fork (evita warning su /refine).
+# - review: provider "auto" per ereditare modello, effort e fallback_providers.
+# - approval: senza reasoning_effort usa thinking OFF nativo per verdetti istantanei.
+# - title_generation, compression, vision (tool fallback), curator, goal_judge, mcp:
+#   deepseek-v4.1-flash a low (evita #80833 su none).
+# - voice_chat: reasoning_effort "" eredita low e mantiene la prompt cache calda.
+# - curator resta prune-only (consolidate: false = 0 chiamate LLM).
 auxiliary:
   background_review:
     enabled: false
     provider: "opencode-go"
-    model: "muse-ember-1.1"
-    reasoning_effort: "low"
+    model: "deepseek-v4.1-flash"
     max_input_tokens: 120000
   review:
-    provider: "opencode-go"
-    model: "muse-ember-1.1"
+    provider: "auto"
+    model: ""
   compression:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
   approval:
     provider: "opencode-go"
-    model: "muse-ember-1.1"
-    reasoning_effort: "low"
+    model: "deepseek-v4.1-flash"
   title_generation:
     enabled: true
     provider: "opencode-go"
-    model: "muse-ember-1.1"
-    reasoning_effort: "minimal"
+    model: "deepseek-v4.1-flash"
+    reasoning_effort: "low"
+  voice_chat:
+    provider: "auto"
+    model: ""
+    reasoning_effort: ""
   vision:
     provider: "opencode-go"
-    model: "muse-ember-1.1"
+    model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
   curator:
     provider: "opencode-go"
-    model: "muse-ember-1.1"
+    model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
   goal_judge:
     provider: "opencode-go"
-    model: "muse-ember-1.1"
+    model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
   memory_query_rewrite:
     provider: "opencode-go"
-    model: "muse-ember-1.1"
+    model: "deepseek-v4.1-flash"
   mcp:
     provider: "opencode-go"
-    model: "muse-ember-1.1"
+    model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
 
 # ------------------------------------------------------------------------------
@@ -153,7 +159,8 @@ curator:
   interval_hours: 168
   consolidate: false
 
-# Trascrizione vocale locale nativa (STT in entrata; TTS in uscita resta spento in disabled_toolsets).
+# Trascrizione vocale locale nativa (STT in entrata; il tool LLM tts e' disabilitato
+# in disabled_toolsets, mentre la chat vocale chained usa comunque Edge TTS via /api/audio/speak).
 # Imposta language: "" per auto-detect o "en"/"it"; unload_after_idle_seconds libera RAM dopo 5 min.
 stt:
   enabled: true
@@ -202,11 +209,13 @@ updates:
 # ------------------------------------------------------------------------------
 # 5. Protezione Plafond sui Modelli da 1 Milione di Token (Compression & Prune)
 # ------------------------------------------------------------------------------
+# proactive_prune_tokens: 0 evita di rompere la prompt cache calda (sconto 97-98%),
+# lasciando attivi il cold-cache prune automatico gratuito + compattazione a 120k + idle 1h.
 compression:
   enabled: true
   threshold: 0.50
   threshold_tokens: 120000
-  proactive_prune_tokens: 72000
+  proactive_prune_tokens: 0
   idle_compact_after_seconds: 3600
 
 # ------------------------------------------------------------------------------
@@ -224,6 +233,7 @@ webapp:
 # Fidati solo del gateway bridge Docker (hermes_net 172.30.91.1) per X-Forwarded-Proto
 # quando Tailscale Serve (o un reverse proxy TLS locale) inoltra HTTPS su 127.0.0.1:9120.
 dashboard:
+  show_token_analytics: true
   trusted_proxies:
     - "172.30.91.1"
 
@@ -235,15 +245,27 @@ approvals:
   timeout: 300
   cron_mode: "deny"
   unattended_mode: "deny"
+  smart_policy: >-
+    Always DENY commands that print, export, or exfiltrate secrets, tokens, or
+    credential files (.env, auth.json, hosts.yml, /proc/*/environ).
+    ESCALATE destructive deletions, package/model installs >100 MB, edits to
+    files in /opt/data outside /opt/data/workspace, or git push to remote.
+    APPROVE safe read-only inspection commands (git status/diff/log, ls, python probes).
   deny:
     - 'git push --force*'
     - 'git push*--force*'
+    - '*git *push* --force*'
     - 'git push -f*'
     - 'git push* -f'
     - 'git push* -f *'
+    - '*git *push* -f'
+    - '*git *push* -f *'
     - 'git push --mirror*'
     - 'git push*--mirror*'
+    - '*git *push* --mirror*'
     - '*printenv*'
+    - '*export -p*'
+    - '*/proc/*/environ*'
     - '*cat *.env*'
     - '*type *.env*'
     - '*Get-Content *.env*'

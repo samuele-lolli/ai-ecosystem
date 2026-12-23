@@ -35,25 +35,24 @@ ai-ecosystem/
 
 ## Models and capabilities
 
-To keep responses fast on the $10 OpenCode Go plan, everyday chat, vision, and helper tasks run on **`muse-ember-1.1`** (`low` reasoning effort by default). **`deepseek-v4.1-flash`** is the automatic fallback and the compression model. Haiku and GPT-6 Luna are not in the routing:
+To keep responses fast, private (0-day ZDR), and well within the $10 OpenCode Go plan, everyday chat, native vision, and helper tasks run on **`deepseek-v4.1-flash`** (`low` reasoning effort by default; supported levels on OpenCode Go: `low`, `high`, `max`). **`muse-ember-1.1`** is the automatic fallback. High-drain $15/mo-tier models (Haiku, GPT-6 Luna, Kimi K3.2 Flash) are kept out of automatic routing:
 
 | Task | Model / engine |
 |---|---|
-| Main chat, planning, images, and coding tasks | `muse-ember-1.1` (`reasoning_effort: low`) |
-| Automatic backup if the primary model is down | `deepseek-v4.1-flash` |
-| Post-turn `background_review` loop | **Disabled** (`auxiliary.background_review.enabled: false`) — memory/skills written only on explicit request; model kept configured (`muse-ember-1.1`, `low`) so a later re-enable does not start from Haiku |
-| Weekly `curator` (prune-only, `consolidate: false` → 0 LLM calls) and `/review` | `muse-ember-1.1` (`/review` and subagents inherit the active chat's reasoning effort — `low` by default) |
-| Compression | `deepseek-v4.1-flash` (`low`) — must finish the summary rather than abstain |
-| Images (`vision`), approvals, goal judge, MCP helper, query rewrite | `muse-ember-1.1` (`low`) |
-| Session titles (`title_generation`) | `muse-ember-1.1` (`minimal`) |
+| Main chat, planning, native images (`image_input_mode: native`), and coding tasks | `deepseek-v4.1-flash` (`reasoning_effort: low`; switchable to `high` / `max` in-chat) |
+| Automatic backup if the primary model is down | `muse-ember-1.1` |
+| Post-turn `background_review` loop | **Disabled** (`auxiliary.background_review.enabled: false`) — memory/skills written only on explicit request or `/refine` |
+| Weekly `curator` (prune-only, `consolidate: false` → 0 LLM calls) and `/review` | `curator`: `deepseek-v4.1-flash`; `/review` (`provider: auto`) inherits main model, effort, and fallback chain |
+| Compression, Smart Approvals (`thinking` off), session titles, goal judge, MCP & `vision_analyze` tool fallback | `deepseek-v4.1-flash` (`low`; `approval` leaves effort unset so Hermes disables thinking for instant verdicts) |
+| Chained voice chat (`auxiliary.voice_chat`) | Inherits main model and effort (`low`, keeping prompt cache warm) |
 | Post-turn composer prompt suggestions | **Disabled** (`display.prompt_suggestions: false`) — avoids extra full-context replay calls after every turn |
 | Voice note input (STT) | Local `faster-whisper` (`turbo`, Silero VAD, auto RAM unload after 5 min) |
 | Web search & page reading | Tavily (no extra LLM calls) |
 | Past chat search | Local SQLite search on demand (no extra LLM calls) |
 
-- **Included capabilities (`platform_toolsets.cli`):** web search, terminal (`/opt/data/workspace`), files, image analysis, local voice-note transcription (input only), skills, todos, scheduled reminders (`cronjob`), long-term memory, session search, delegation, code execution, opt-in phone tools (`mobile_device`), and 1-click app connectors (`connections`).
-- **Kept off by default to stay fast and lean:** headless Chromium `browser`, `computer_use`, voice `tts` output, `image_gen`, unused `google` LLM plugin, and multi-agent Kanban dispatcher (`agent.disabled_toolsets` applies across Web App, Mobile, and scheduled jobs).
-- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 72000`, `idle_compact_after_seconds: 3600`) to maximize prompt-cache savings, weekly skill curation in prune-only mode (`curator.consolidate: false` — no LLM merge pass, stale skills archived only), and full searchable chat history preserved in SQLite (`sessions.auto_prune: false`). The post-turn background review loop is disabled (`auxiliary.background_review.enabled: false`): memory and skills are written only on explicit in-chat request, never automatically.
+- **Included capabilities (`platform_toolsets.cli`):** web search, terminal (`/opt/data/workspace`), files, native image analysis, local voice-note transcription (plus Edge TTS for chained voice chat), skills, todos, scheduled reminders (`cronjob`), long-term memory, session search, delegation, code execution, opt-in phone tools (`mobile_device`), and 1-click app connectors (`connections`).
+- **Kept off by default to stay fast and lean:** headless Chromium `browser`, `computer_use`, autonomous LLM `tts` tool (chained voice chat playback via `/api/audio/speak` still works), `image_gen`, unused `google` LLM plugin, and multi-agent Kanban dispatcher (`agent.disabled_toolsets` applies across Web App, Mobile, and scheduled jobs).
+- **Automatic context & safety hygiene:** file checkpoints before edits (`/rollback`, 7-day auto-prune), context compression capped at `120k` tokens (`proactive_prune_tokens: 0` so warm 97–98%-discounted prompt caches are never broken mid-session, keeping free cold-cache pruning + `idle_compact_after_seconds: 3600`), weekly skill curation in prune-only mode (`curator.consolidate: false` — no LLM merge pass, stale skills archived only), and full searchable chat history preserved in SQLite (`sessions.auto_prune: false`). The post-turn background review loop is disabled (`auxiliary.background_review.enabled: false`): memory and skills are written only on explicit in-chat request, never automatically.
 
 ---
 
@@ -243,7 +242,7 @@ Hermes operates inside `/opt/data/workspace` (isolated from your host checkout).
    ```
 4. Ask Hermes from the Web App or Mobile App to inspect, edit, commit, and push.
 
-`HOME=/opt/data` and `PATH` including `/opt/data/bin` keep `gh` and its credentials (`/opt/data/.config/gh`) shared cleanly between `docker exec` and the live gateway daemon across container recreations. Always pass `-u hermes` on manual `docker exec` commands touching `/opt/data`. Force pushes, mirrors, and unattended/cron pushes are denied by `approvals.deny`.
+`GH_CONFIG_DIR=/opt/data/.config/gh`, `GIT_CONFIG_GLOBAL=/opt/data/.gitconfig`, and `PATH` including `/opt/data/bin` keep `gh` and Git identity shared cleanly between `docker exec` and the agent's isolated terminal shell (`/opt/data/home`) across container recreations. Always pass `-u hermes` on manual `docker exec` commands touching `/opt/data`. Force pushes, mirrors, and unattended/cron pushes are denied by `approvals.deny`.
 
 ---
 
@@ -262,13 +261,13 @@ After initial bootstrap, **the Docker volume `hermes_data` (`/opt/data`) is the 
 
 All live assistant state—`config.yaml`, `SOUL.md`, `auth.json` (connected apps), `state.db` (sessions), `memories/`, cron jobs, skills, `gh` binary/credentials (`/opt/data/bin`, `/opt/data/.config/gh`), and mobile push pairing (`plugin-data/`)—lives inside the `hermes_data` volume. Nested `.git` directories inside `/opt/data/workspace` are excluded automatically. **Backups contain credentials and tokens: store them outside the repository (e.g. `$HOME/hermes-backups`) and never share or commit them.**
 
-Create a hot, WAL-safe snapshot while Hermes is running:
+Create a hot, WAL-safe snapshot while Hermes is running (add `--routines-paused` **only** when cloning to a second machine; omit it for primary disaster-recovery backups so restored cron jobs remain active):
 
 **Windows PowerShell:**
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$HOME\hermes-backups" | Out-Null
-docker exec -u hermes hermes-gateway hermes backup --routines-paused -o /opt/data/backups/hermes-backup.zip
+docker exec -u hermes hermes-gateway hermes backup -o /opt/data/backups/hermes-backup.zip
 docker cp "hermes-gateway:/opt/data/backups/hermes-backup.zip" "$HOME\hermes-backups\hermes-backup-$(Get-Date -Format 'yyyyMMdd-HHmm').zip"
 docker exec -u hermes hermes-gateway rm -f /opt/data/backups/hermes-backup.zip
 ```
@@ -277,7 +276,7 @@ docker exec -u hermes hermes-gateway rm -f /opt/data/backups/hermes-backup.zip
 
 ```bash
 mkdir -p "$HOME/hermes-backups"
-docker exec -u hermes hermes-gateway hermes backup --routines-paused -o /opt/data/backups/hermes-backup.zip
+docker exec -u hermes hermes-gateway hermes backup -o /opt/data/backups/hermes-backup.zip
 docker cp "hermes-gateway:/opt/data/backups/hermes-backup.zip" "$HOME/hermes-backups/hermes-backup-$(date +%Y%m%d-%H%M).zip"
 docker exec -u hermes hermes-gateway rm -f /opt/data/backups/hermes-backup.zip
 ```
