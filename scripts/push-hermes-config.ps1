@@ -51,6 +51,18 @@ foreach ($f in $files) {
     Write-Host "[OK] Caricato $f" -ForegroundColor Green
 }
 
+$hsPluginSrc = Join-Path $HermesDir "hindsight-plugin.json"
+if (Test-Path $hsPluginSrc) {
+    docker exec -u hermes "$Container" mkdir -p /opt/data/hindsight
+    if ($LASTEXITCODE -ne 0) { throw "Creazione /opt/data/hindsight fallita" }
+    docker exec -u hermes "$Container" sh -c "if [ -f '/opt/data/hindsight/config.json' ]; then cp '/opt/data/hindsight/config.json' '/opt/data/backups/pre-push-$stamp-hindsight-config.json' && chmod 600 '/opt/data/backups/pre-push-$stamp-hindsight-config.json'; fi"
+    docker cp "$hsPluginSrc" "${Container}:/opt/data/hindsight/config.json"
+    if ($LASTEXITCODE -ne 0) { throw "docker cp fallito per hindsight-plugin.json" }
+    docker exec "$Container" chown hermes:hermes /opt/data/hindsight/config.json
+    docker exec "$Container" chmod 600 /opt/data/hindsight/config.json
+    Write-Host "[OK] Caricato hindsight/config.json" -ForegroundColor Green
+}
+
 docker restart "$Container" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Riavvio del container fallito" }
 Write-Host "[OK] Hermes riavviato" -ForegroundColor Green

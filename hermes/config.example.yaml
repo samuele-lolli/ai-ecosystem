@@ -34,15 +34,16 @@ agent:
     - "kanban"
 
 # Paracadute automatico in caso di errore 5xx/timeout sull'endpoint primario.
+# glm-5.3-flash: $60/mese Go, 0-day ZDR, EU & US, visione nativa.
 fallback_providers:
   - provider: "opencode-go"
-    model: "muse-ember-1.1"
+    model: "glm-5.3-flash"
 
 # ------------------------------------------------------------------------------
-# 2. Modelli Ausiliari LLM (OpenCode Go: DeepSeek V4.1 Flash principale, Ember fallback)
+# 2. Modelli Ausiliari LLM (OpenCode Go: DeepSeek V4.1 Flash principale, GLM-5.3-Flash fallback)
 # ------------------------------------------------------------------------------
 # - Principale: deepseek-v4.1-flash a low ($100/mese Go, ZDR, rispetta reasoning_effort).
-#   Fallback: muse-ember-1.1 ($60/mese).
+#   Fallback: glm-5.3-flash ($60/mese, 0-day ZDR, EU & US, visione nativa).
 # - background_review: DISATTIVATA (NousResearch/hermes-agent#173233). Nessun
 #   reasoning_effort esplicito sul same-model fork (evita warning su /refine).
 # - review: provider "auto" per ereditare modello, effort e fallback_providers.
@@ -106,18 +107,20 @@ terminal:
   cwd: "/opt/data/workspace"
 
 # ------------------------------------------------------------------------------
-# 4. Memoria Persistente a 3 Livelli, Skills & Plugin Governance
+# 4. Memoria (Hindsight unica fonte), Skills & Plugin Governance
 # ------------------------------------------------------------------------------
+# Disattivando memory_enabled e user_profile_enabled, Hermes rimuove il tool
+# built-in `memory` evitando competizione con Hindsight (raccomandazione ufficiale).
 memory:
-  memory_enabled: true
-  user_profile_enabled: true
-  memory_char_limit: 2200
-  user_char_limit: 1375
-  nudge_interval: 10
+  provider: "hindsight"
+  memory_enabled: false
+  user_profile_enabled: false
+  nudge_interval: 0
 
 skills:
   guard_agent_created: true
-  creation_nudge_interval: 10
+  # Disabilita la creazione impulsiva di skill in chat (evoluzione affidata al cron settimanale).
+  creation_nudge_interval: 0
   disabled:
     - architecture-diagram
     - arxiv
@@ -176,6 +179,7 @@ plugins:
   auto_apply: false
   enabled:
     - "hermes-mobile-app-connector"
+    - "memory-rewind"
   disabled:
     - "google"
 
@@ -273,6 +277,13 @@ approvals:
     - '*TAVILY_API_KEY*'
     - '*API_SERVER_KEY*'
     - '*HERMES_DASHBOARD_BASIC_AUTH*'
+    - '*HINDSIGHT_API_KEY*'
+    - '*HINDSIGHT_API_TENANT_API_KEY*'
+    - '*HINDSIGHT_CP_ACCESS_KEY*'
+    - '*HINDSIGHT_CP_DATAPLANE_API_KEY*'
+    - '*POSTGRES_PASSWORD*'
+    - '*hindsight.env*'
+    - '*/opt/data/hindsight/config.json*'
     - '*/opt/data/.env*'
     - '*/opt/data/auth.json*'
     - '*webapp/session-token*'

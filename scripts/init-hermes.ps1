@@ -7,9 +7,11 @@ $ErrorActionPreference = "Stop"
 $HermesDir = Join-Path (Split-Path -Parent $PSScriptRoot) "hermes"
 
 $pairs = @(
-    @("hermes.env.example",  "hermes.env"),
-    @("config.example.yaml", "config.yaml"),
-    @("SOUL.example.md",     "SOUL.md")
+    @("hermes.env.example",       "hermes.env"),
+    @("hindsight.env.example",    "hindsight.env"),
+    @("config.example.yaml",      "config.yaml"),
+    @("SOUL.example.md",          "SOUL.md"),
+    @("hindsight-plugin.example.json", "hindsight-plugin.json")
 )
 
 foreach ($p in $pairs) {
@@ -22,10 +24,10 @@ foreach ($p in $pairs) {
         Copy-Item $src $dst
         Write-Host "[OK] Creato hermes\$($p[1])" -ForegroundColor Green
     }
-    if ($p[1] -eq "hermes.env") {
+    if ($p[1] -in @("hermes.env", "hindsight.env")) {
         $sid = ([Security.Principal.WindowsIdentity]::GetCurrent()).User.Value
         icacls $dst /inheritance:r /grant:r "*${sid}:(M)" | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] ACL hermes.env non ristrette; il file resta nel profilo utente." -ForegroundColor Yellow }
+        if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] ACL $($p[1]) non ristrette; il file resta nel profilo utente." -ForegroundColor Yellow }
     }
 }
 

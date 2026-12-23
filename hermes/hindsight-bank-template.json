@@ -1,0 +1,102 @@
+{
+  "version": "1",
+  "bank": {
+    "disposition_empathy": 4,
+    "disposition_literalism": 3,
+    "disposition_skepticism": 3,
+    "default_timezone": "Europe/Rome",
+    "retain_extraction_mode": "concise",
+    "enable_observations": true,
+    "enable_auto_consolidation": true,
+    "default_observation_scopes": "shared",
+    "max_observations_per_scope": 250,
+    "recall_prefer_observations": true,
+    "mental_model_min_refresh_interval_seconds": 21600,
+    "audit_log_enabled": true,
+    "memory_defense": {
+      "enabled": true,
+      "rules": [
+        {
+          "on": "sensitive_data",
+          "action": "redact"
+        }
+      ]
+    },
+    "retain_mission": "Extract durable personal context for the user (life, people and relationships, family, friends, health, routines, hobbies, personal tastes, finances and subscriptions, career and job search, active projects, ideas, concrete decisions with reasons, recurring commitments, and lessons learned when the user corrects the assistant or a workflow fails). Preserve the natural language of the conversation (Italian or English) and preserve exact dates, names, and numbers. STRICTLY IGNORE greetings, filler, one-off small talk, transient terminal/debug logs, raw code dumps, single-build errors, automated cron/briefing summaries, unconfirmed guesses, and secrets/credentials.",
+    "observations_mission": "Maintain a clean, accurate, evolving understanding of the user's life, relationships, routines, tastes, career, active projects, and decision-making style. Merge duplicates aggressively, resolve contradictions explicitly by noting what changed and when, and discard trivial one-off noise.",
+    "reflect_mission": "Act as the user's trusted, direct senior personal memory advisor. Synthesize verified facts and observations clearly in the user's language (default Italian), distinguishing current state from past history, never inventing missing facts, and highlighting contradictions or open loops concisely."
+  },
+  "mental_models": [
+    {
+      "id": "user-profile",
+      "name": "Profilo Evolutivo",
+      "source_query": "Sintetizza in modo conciso e chiaro in italiano il profilo attuale dell'utente: identità di base, formazione/lavoro, preferenze di comunicazione, gusti personali, hobby, persone importanti e come l'assistente collabora meglio con lui. Non ripetere dettagli tecnici del server Docker. Distingui lo stato attuale dallo storico.",
+      "tags": [],
+      "max_tokens": 1536,
+      "trigger": {
+        "mode": "delta",
+        "budget": "mid",
+        "refresh_after_consolidation": false,
+        "refresh_cron": "30 23 * * *",
+        "full_refresh_cron": "30 2 * * 0",
+        "min_refresh_interval_seconds": 21600,
+        "exclude_mental_models": true
+      }
+    },
+    {
+      "id": "life-and-routines",
+      "name": "Vita Quotidiana, Salute e Routine",
+      "source_query": "Riassumi in italiano le routine ricorrenti, la salute/benessere, le abitudini quotidiane, gli impegni periodici, gli hobby e il contesto pratico della vita dell'utente, distinguendo chiaramente lo stato attuale da eventi passati.",
+      "tags": [],
+      "max_tokens": 1024,
+      "trigger": {
+        "mode": "delta",
+        "budget": "mid",
+        "refresh_after_consolidation": false,
+        "refresh_cron": "40 23 * * *",
+        "full_refresh_cron": "40 2 * * 0",
+        "min_refresh_interval_seconds": 21600,
+        "exclude_mental_models": true
+      }
+    },
+    {
+      "id": "projects-and-goals",
+      "name": "Progetti, Carriera, Idee e Lezioni",
+      "source_query": "Riassumi in italiano i progetti attivi, gli obiettivi di carriera e ricerca lavoro, le idee aperte, le decisioni tecniche o personali prese con le relative motivazioni e le lezioni ricorrenti apprese dagli errori dell'assistente.",
+      "tags": [],
+      "max_tokens": 1024,
+      "trigger": {
+        "mode": "delta",
+        "budget": "mid",
+        "refresh_after_consolidation": false,
+        "refresh_cron": "50 23 * * *",
+        "full_refresh_cron": "50 2 * * 0",
+        "min_refresh_interval_seconds": 21600,
+        "exclude_mental_models": true
+      }
+    }
+  ],
+  "directives": [
+    {
+      "name": "Risoluzione temporale delle contraddizioni",
+      "content": "Quando un fatto più recente contraddice un fatto precedente, considera il più recente come stato attuale e cita il precedente solo come storico datato. Non mescolare mai decisioni superate o progetti abbandonati con lo stato presente.",
+      "priority": 10,
+      "is_active": true,
+      "tags": []
+    },
+    {
+      "name": "Zero invenzioni e fonti oneste",
+      "content": "Non inventare mai fatti, date, opinioni o dettagli sull'utente che non siano supportati da memorie verificate. Se mancano informazioni o un ricordo è vecchio e non verificato di recente, dichiaralo chiaramente.",
+      "priority": 9,
+      "is_active": true,
+      "tags": []
+    },
+    {
+      "name": "Nessun dato sensibile o rumore tecnico",
+      "content": "Non includere mai segreti, chiavi API, password, numeri di telefono o log di debug effimeri nelle sintesi o nei Mental Models.",
+      "priority": 8,
+      "is_active": true,
+      "tags": []
+    }
+  ]
+}

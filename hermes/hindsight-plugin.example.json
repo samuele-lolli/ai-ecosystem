@@ -1,0 +1,31 @@
+{
+  "mode": "local_external",
+  "api_url": "http://hindsight:8888",
+  "bank_id": "personal",
+  "memory_mode": "hybrid",
+  "auto_recall": true,
+  "recall_sync": true,
+  "recall_cron": false,
+  "recall_budget": "mid",
+  "reflect_budget": "mid",
+  "recall_types": "observation,world,experience",
+  "recall_max_tokens": 2048,
+  "recall_min_scores": {
+    "reranker": 0.25
+  },
+  "session_context": "mental_model:user-profile",
+  "page_tools": true,
+  "page_create_tool": false,
+  "auto_retain": true,
+  "retain_cron": false,
+  "retain_kanban": false,
+  "retain_every_n_turns": 3,
+  "retain_async": true,
+  "retain_user_prefix": "User",
+  "retain_assistant_prefix": "Hermes",
+  "retain_context": "Private personal assistant conversation between User and Hermes",
+  "mirror_builtin_memory": false,
+  "observation_scopes": "shared",
+  "recall_indicator": true,
+  "retain_indicator": true
+}

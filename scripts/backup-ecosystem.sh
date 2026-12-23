@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Backup completo ecosistema (Linux / macOS / VPS):
+# Hermes hot zip + Hindsight 40-year portable JSON + PostgreSQL 18 pg_dump
+# ==============================================================================
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT_DIR="${2:-$HOME/hermes-backups}"
+BANK_ID="${1:-}"
+
+if [[ -z "$BANK_ID" && -f "$REPO_ROOT/hermes/hindsight-plugin.json" ]]; then
+  BANK_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("bank_id",""))' "$REPO_ROOT/hermes/hindsight-plugin.json" 2>/dev/null || true)"
+fi
+BANK_ID="${BANK_ID:-personal}"
+
+STAMP="$(date +%Y%m%d-%H%M)"
+mkdir -p "$OUT_DIR"
+
+HERMES_ZIP="$OUT_DIR/hermes-backup-$STAMP.zip"
+echo "[1/3] Backup Hermes -> $HERMES_ZIP"
+docker exec -u hermes hermes-gateway hermes backup -o /opt/data/backups/hermes-backup.zip
+docker cp "hermes-gateway:/opt/data/backups/hermes-backup.zip" "$HERMES_ZIP"
+docker exec -u hermes hermes-gateway rm -f /opt/data/backups/hermes-backup.zip
+
+BANK_ZIP="$OUT_DIR/hindsight-bank-$BANK_ID-$STAMP.zip"
+echo "[2/3] Export portabile Hindsight ($BANK_ID) -> $BANK_ZIP"
+docker exec hindsight hindsight-admin export-bank --bank "$BANK_ID" --output /tmp/bank-export.zip
+docker cp "hindsight:/tmp/bank-export.zip" "$BANK_ZIP"
+docker exec hindsight rm -f /tmp/bank-export.zip
+
+PG_DUMP="$OUT_DIR/hindsight-pg-$STAMP.dump"
+echo "[3/3] pg_dump PostgreSQL 18 -> $PG_DUMP"
+docker exec hindsight-db sh -c 'pg_dump -U "${POSTGRES_USER:-hindsight}" -Fc "${POSTGRES_DB:-hindsight}" > /tmp/hindsight.dump'
+docker cp "hindsight-db:/tmp/hindsight.dump" "$PG_DUMP"
+docker exec hindsight-db rm -f /tmp/hindsight.dump
+
+echo "[OK] Backup completo salvato in $OUT_DIR"

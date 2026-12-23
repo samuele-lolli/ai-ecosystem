@@ -1,5 +1,5 @@
 # ==============================================================================
-# Hermes Agent (Nous Research) - Stack Docker (Gateway Webapp + Mobile App)
+# Hermes Agent (Nous Research) + Hindsight Self-Hosted (Vectorize, MIT)
 # Identico su Windows (Docker Desktop) e Linux/VPS.
 # ==============================================================================
 services:
@@ -57,6 +57,76 @@ services:
         max-file: "3"
     command: ["gateway", "run"]
 
+  hindsight-db:
+    # Pin riproducibile: PostgreSQL 18.7 + pgvector (separato da Hindsight per backup/upgrade puliti).
+    image: pgvector/pgvector@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    container_name: hindsight-db
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    env_file:
+      - path: ./hindsight.env
+        format: raw
+    # Nessuna porta esposta sull'host: raggiungibile SOLO da hindsight sulla rete interna hermes_net.
+    networks:
+      - hermes_net
+    volumes:
+      # Postgres 18 usa /var/lib/postgresql (PGDATA=/var/lib/postgresql/18/docker).
+      - hindsight_pgdata:/var/lib/postgresql
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-hindsight} -d $${POSTGRES_DB:-hindsight}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  hindsight:
+    # Pin riproducibile: Hindsight v1.4.1 (API :8888 + Control Plane UI :9999, MIT).
+    image: ghcr.io/vectorize-io/hindsight@sha256:d0d945aebef83315ed7e6347a2472849b28fb0107987dc80eef6d35dc74d3c8a
+    container_name: hindsight
+    restart: unless-stopped
+    # OBBLIGATORIO (>=75s): start-all.sh ha uno shutdown graceful di 60s (worker drain + flush).
+    stop_grace_period: 75s
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 512
+    depends_on:
+      hindsight-db:
+        condition: service_healthy
+    env_file:
+      - path: ./hindsight.env
+        format: raw
+    # Esposto SOLO su loopback host: API (:8888) per CLI/backup locale, Control Plane UI (:9999)
+    # accessibile anche da smartphone privatamente via Tailscale Serve HTTPS.
+    ports:
+      - "127.0.0.1:8888:8888"
+      - "127.0.0.1:9999:9999"
+    networks:
+      - hermes_net
+    volumes:
+      # Cache persistente Hugging Face (evita di riscaricare ~3.5 GB jina-embeddings-v5-text-small-retrieval + bge-reranker-v2-m3).
+      - hindsight_hf_cache:/home/hindsight/.cache/huggingface
+    mem_limit: 5g
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/health', timeout=3); urllib.request.urlopen('http://127.0.0.1:9999/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   hermes_net:
     driver: bridge
@@ -69,3 +139,7 @@ networks:
 volumes:
   hermes_data:
     name: hermes_data
+  hindsight_pgdata:
+    name: hindsight_pgdata
+  hindsight_hf_cache:
+    name: hindsight_hf_cache

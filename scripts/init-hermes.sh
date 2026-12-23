@@ -18,8 +18,11 @@ copy_if_missing() {
 
 copy_if_missing "hermes.env.example" "hermes.env"
 chmod 600 "$HERMES_DIR/hermes.env"
+copy_if_missing "hindsight.env.example" "hindsight.env"
+chmod 600 "$HERMES_DIR/hindsight.env"
 copy_if_missing "config.example.yaml" "config.yaml"
 copy_if_missing "SOUL.example.md" "SOUL.md"
+copy_if_missing "hindsight-plugin.example.json" "hindsight-plugin.json"
 
 echo
 echo "Prossimo passo: compila hermes/hermes.env e sostituisci {{NOME}} in hermes/SOUL.md"

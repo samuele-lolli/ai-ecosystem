@@ -32,5 +32,14 @@ for f in config.yaml SOUL.md; do
   echo "[OK] Caricato $f"
 done
 
+if [[ -f "$HERMES_DIR/hindsight-plugin.json" ]]; then
+  docker exec -u hermes "$CONTAINER" mkdir -p /opt/data/hindsight
+  docker exec -u hermes "$CONTAINER" sh -c "if [ -f '/opt/data/hindsight/config.json' ]; then cp '/opt/data/hindsight/config.json' '/opt/data/backups/pre-push-$STAMP-hindsight-config.json' && chmod 600 '/opt/data/backups/pre-push-$STAMP-hindsight-config.json'; fi"
+  docker cp "$HERMES_DIR/hindsight-plugin.json" "$CONTAINER:/opt/data/hindsight/config.json"
+  docker exec "$CONTAINER" chown hermes:hermes /opt/data/hindsight/config.json
+  docker exec "$CONTAINER" chmod 600 /opt/data/hindsight/config.json
+  echo "[OK] Caricato hindsight/config.json"
+fi
+
 docker restart "$CONTAINER" >/dev/null
 echo "[OK] Hermes riavviato"
