@@ -259,12 +259,13 @@ Wait until `docker ps` shows `hindsight` as `(healthy)`, then import `hermes/hin
 ```bash
 docker cp hermes/hindsight-bank-template.json hindsight:/tmp/bank-template.json
 docker exec hindsight python3 -c '
-import json, os, urllib.request
+import os, urllib.request
 bank = "personal"  # match bank_id in hermes/hindsight-plugin.json
+key = os.environ["HINDSIGHT_API_TENANT_API_KEY"]
 req = urllib.request.Request(
     f"http://127.0.0.1:8888/v1/default/banks/{bank}/import",
     data=open("/tmp/bank-template.json", "rb").read(),
-    headers={"Authorization": f"Bearer {os.environ[\"HINDSIGHT_API_TENANT_API_KEY\"]}", "Content-Type": "application/json"},
+    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
     method="POST",
 )
 print(urllib.request.urlopen(req, timeout=60).read().decode())
@@ -399,13 +400,16 @@ Saves three archives into `$HOME/hermes-backups` (outside Git — **contains cre
   docker run --rm --entrypoint sh -v hermes_data:/opt/data "$IMAGE" -c "chmod +x /opt/data/bin/* 2>/dev/null || true"
   (cd hermes && docker compose up -d gateway)
   ```
-- **Restore Hindsight bank from portable JSON archive:**
+- **Restore Hindsight bank from portable JSON archive (target bank must not exist yet):**
   ```bash
   docker cp "$HOME/hermes-backups/<hindsight-bank>.zip" hindsight:/tmp/import.zip
-  docker exec hindsight hindsight-admin import-bank --bank personal /tmp/import.zip
+  docker exec hindsight hindsight-admin import-bank --archive /tmp/import.zip --target-bank personal
   docker exec -u root hindsight rm -f /tmp/import.zip
   ```
-- **Upgrade to a newer local embedding model in future years (zero data loss, zero LLM re-extraction):** update `HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL` in `hermes/hindsight.env` and run `docker exec hindsight hindsight-admin reembed`.
+- **Upgrade to a newer local embedding model in future years (zero data loss, zero LLM re-extraction):**
+  1. Run `reembed` with the new model while the server keeps serving the old vectors: `docker exec -e HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=<new-model> hindsight hindsight-admin reembed`
+  2. Update `HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL` in `hermes/hindsight.env` and recreate the container (`cd hermes && docker compose up -d hindsight`).
+  3. Remove the Postgres write guard once restarted: `docker exec hindsight hindsight-admin reembed --finish`.
 
 ---
 
