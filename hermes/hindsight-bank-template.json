@@ -19,6 +19,10 @@
         {
           "on": "sensitive_data",
           "action": "redact"
+        },
+        {
+          "on": "prompt_injection",
+          "action": "block"
         }
       ]
     },
@@ -37,40 +41,8 @@
         "mode": "delta",
         "budget": "mid",
         "refresh_after_consolidation": false,
-        "refresh_cron": "0 0 * * *",
-        "full_refresh_cron": "30 2 * * 0",
-        "min_refresh_interval_seconds": 21600,
-        "exclude_mental_models": true
-      }
-    },
-    {
-      "id": "life-and-routines",
-      "name": "Vita Quotidiana, Salute e Routine",
-      "source_query": "Riassumi in modo conciso in italiano solo i fatti verificati su routine ricorrenti, salute/benessere, abitudini quotidiane, preferenze su dispositivi/notifiche, impegni periodici e hobby dell'utente. Non ripetere anagrafica o carriera già in user-profile e non elencare categorie per cui non esistono ancora dati: omettile e basta.",
-      "tags": [],
-      "max_tokens": 1024,
-      "trigger": {
-        "mode": "delta",
-        "budget": "mid",
-        "refresh_after_consolidation": false,
-        "refresh_cron": "10 0 * * *",
-        "full_refresh_cron": "40 2 * * 0",
-        "min_refresh_interval_seconds": 21600,
-        "exclude_mental_models": true
-      }
-    },
-    {
-      "id": "projects-and-goals",
-      "name": "Progetti, Carriera, Idee e Lezioni",
-      "source_query": "Riassumi in modo conciso in italiano solo i fatti verificati su progetti attivi, obiettivi di carriera e ricerca lavoro, idee aperte, decisioni tecniche o di progetto con motivazioni e lezioni apprese dagli errori dell'assistente. Non inserire abitudini quotidiane o impostazioni notifiche, e non elencare categorie vuote.",
-      "tags": [],
-      "max_tokens": 1024,
-      "trigger": {
-        "mode": "delta",
-        "budget": "mid",
-        "refresh_after_consolidation": false,
-        "refresh_cron": "20 0 * * *",
-        "full_refresh_cron": "50 2 * * 0",
+        "refresh_cron": "0 2 * * *",
+        "full_refresh_cron": "30 3 * * 0",
         "min_refresh_interval_seconds": 21600,
         "exclude_mental_models": true
       }
@@ -86,7 +58,7 @@
     },
     {
       "name": "Zero invenzioni e fonti oneste",
-      "content": "Non inventare mai fatti, date, opinioni o dettagli sull'utente che non siano supportati da memorie verificate. Se mancano informazioni o un ricordo è vecchio e non verificato di recente, dichiaralo chiaramente.",
+      "content": "Non inventare mai fatti, date, opinioni o dettagli sull'utente che non siano supportati da memorie verificate. Nelle risposte, se un'informazione richiesta manca o un ricordo e' vecchio e non verificato di recente, dichiaralo. Nei Mental Models e nelle Pages invece ometti semplicemente cio' che manca: non scrivere mai frasi su informazioni assenti, non disponibili o non riportate.",
       "priority": 9,
       "is_active": true,
       "tags": []

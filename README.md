@@ -24,7 +24,8 @@ Total steady-state footprint is **`~3.0 GiB`** (no GPU memory used).
   - **`session_context` (`user-profile` Mental Model):** injected automatically at session start (frozen in the system prompt for warm prompt caching).
   - **`auto_recall` (0 LLM tokens):** before every chat turn, Hindsight runs 4-way local CPU retrieval (dense vector `jina-v5` `~150–230 ms` + PostgreSQL BM25 with native IDF/stopword filtering `HINDSIGHT_API_TEXT_SEARCH_EXTENSION_NATIVE_MAX_TERM_DOC_FREQ=0.20` via `pg_stats` + entity graph + temporal `text2date` + `onnx-community/bge-reranker-v2-m3-ONNX` INT8 `~1.1–1.2 s` end-to-end recall, `5.5s` timeout safely under Hermes's `8.0s` prefetch limit) over `recall_types: "observation"` (official v2.0.0 default — eliminates raw duplicates and `context` noise; `recall_max_tokens: 1024`), injecting only memories above the calibrated dead-floor threshold `reranker >= 0.00008` (`logit ≈ -9.43`: 100% recall on first-person/paraphrased IT+EN queries while cutting the `0.000017–0.000050` dead tail).
   - **`auto_retain`:** captures conversation turns asynchronously in the background every 3 turns (never slowing chat, and disabled on scheduled cron jobs). If you deliver cron reports to `Bot Chat`, exclude that session in `hermes/hindsight-plugin.json` via `"chats": {"desktop/<bot_chat_session_id>": {"auto_recall": false, "auto_retain": false}}` so push notifications keep working with zero reranker calls and zero memory pollution.
-  - **Nightly `delta` Mental Models & optional Pages:** `hindsight-bank-template.json` bootstraps 3 living dossiers (`user-profile`, `life-and-routines`, `projects-and-goals`) refreshed incrementally once per night (`00:00 / 00:10 / 00:20 UTC`, 6-hour min interval, `refresh_after_consolidation: false`) plus a Sunday anti-drift `full` rebuild (`02:30 / 02:40 / 02:50 UTC`). To unlock the 0-LLM `hindsight_search_pages` / `hindsight_read_page` / `hindsight_list_pages` tools, create or convert the 2 secondary dossiers as **Pages** in Control Plane → *Pages* (leave `Tags` empty and set `refresh_after_consolidation: false` — Pages are 100% included in `export-bank`/`import-bank`).
+  - **Nightly `delta` Mental Model & Pages:** `hindsight-bank-template.json` bootstraps the `user-profile` Mental Model (injected as `session_context`), while `hindsight-pages.json` + `scripts/hindsight-setup-pages.py` create 2 **Pages** (*Vita Quotidiana, Salute e Routine*, *Progetti, Carriera, Idee e Lezioni*) readable at 0 LLM via `hindsight_search_pages` / `hindsight_read_page` / `hindsight_list_pages` (the bank-template v1 format cannot declare Pages). All 3 dossiers refresh incrementally once per night (`02:00 / 02:10 / 02:20 UTC`, only if new memories exist, 6-hour min interval, `refresh_after_consolidation: false`) plus a Sunday anti-drift `full` rebuild (`03:30 / 03:40 / 03:50 UTC`). Hindsight evaluates `refresh_cron` **always in UTC**, regardless of `default_timezone`.
+  - **Memory defense:** `sensitive_data: redact` (regex scrubbing of API keys, tokens, private keys, cards — personal topics like health or finances are kept) and `prompt_injection: block` (drops injected instructions coming from web pages or tool outputs before they become memories).
   - **Verbatim Chat Archive:** full searchable session transcripts live in `/opt/data/state.db` (`sessions.auto_prune: false`), queried via `session_search` only when exact wording is needed.
 - **Reversible Skill Versioning (`memory-rewind`):** an independent Hermes plugin that keeps an automatic local bare Git repository of `SOUL.md` and `skills/` (**0 LLM calls, 0 network**), inspectable in chat via `/memory-history` or via CLI (`hermes memory-rewind`).
 - **Optional Weekly Skill Review Cron:** a deterministic 0-token Python monitor script (`scripts/weekly_skill_review_monitor.py`) excludes `Bot Chat` and pinned/cron skill counters, suppressing the LLM completely during idle weeks and waking `kimi-k3.1-pro` (0-day ZDR, EU & US; 0–4 runs/month) only when new sessions or recurring tool failures appear—never modifying pinned skills.
@@ -59,7 +60,8 @@ ai-ecosystem/
 │   ├── docker-compose.yml             # Pinned Hermes v1.1.1 + Hindsight v1.4.1 + Postgres 18 (pgvector)
 │   ├── hermes.env.example             # Hermes secrets template -> hermes/hermes.env
 │   ├── hindsight.env.example          # Hindsight + Postgres env template -> hermes/hindsight.env
-│   ├── hindsight-bank-template.json   # Bank manifest (3 Mental Models, 3 Directives, anti-secret redaction)
+│   ├── hindsight-bank-template.json   # Bank manifest (user-profile Mental Model, 3 Directives, memory defense)
+│   ├── hindsight-pages.json           # 2 Hindsight Pages (created by scripts/hindsight-setup-pages.py)
 │   ├── hindsight-plugin.example.json  # Hermes Hindsight plugin template -> hermes/hindsight-plugin.json
 │   ├── config.example.yaml            # Hermes configuration template -> hermes/config.yaml
 │   └── SOUL.example.md                # Assistant persona template -> hermes/SOUL.md
@@ -67,6 +69,7 @@ ai-ecosystem/
     ├── init-hermes.ps1 / .sh          # Copy templates to local gitignored files (never overwrites)
     ├── push-hermes-config.ps1 / .sh   # Atomic staging of config.yaml, SOUL.md & hindsight-plugin.json + restart
     ├── backup-ecosystem.ps1 / .sh     # Full 40-year backup: Hermes zip + portable Hindsight JSON + pg_dump
+    ├── hindsight-setup-pages.py       # Idempotent creation/update of the Pages in hindsight-pages.json
     └── weekly_skill_review_monitor.py # Optional 0-token deterministic monitor for weekly skill review cron
 ```
 
@@ -276,7 +279,16 @@ print(urllib.request.urlopen(req, timeout=60).read().decode())
 docker exec -u root hindsight rm -f /tmp/bank-template.json
 ```
 
-*(Optional: `hindsight-bank-template.json` creates 3 Mental Models with lean queries and `00:00 / 00:10 / 00:20 UTC` schedules. To activate the 0-LLM `hindsight_*_page*` tools, open Control Plane → **Pages** and create/convert the 2 secondary dossiers as Pages with empty `Tags` and `refresh_after_consolidation: false`.)*
+Then create the 2 Pages (idempotent: re-running it only realigns query, size and schedule):
+
+```bash
+docker cp hermes/hindsight-pages.json hindsight:/tmp/hindsight-pages.json
+docker cp scripts/hindsight-setup-pages.py hindsight:/tmp/hindsight-setup-pages.py
+docker exec hindsight python /tmp/hindsight-setup-pages.py personal   # your bank_id
+docker exec -u root hindsight rm -f /tmp/hindsight-pages.json /tmp/hindsight-setup-pages.py
+```
+
+*(The template creates the `user-profile` Mental Model, 3 directives and memory defense; the script adds the 2 Pages that unlock the 0-LLM `hindsight_*_page*` tools. All schedules are UTC: delta `02:00 / 02:10 / 02:20`, Sunday full `03:30 / 03:40 / 03:50`.)*
 
 ### 7. Install Hermes Plugins & Push Configuration
 
