@@ -34,7 +34,7 @@
     {
       "id": "user-profile",
       "name": "Profilo Evolutivo",
-      "source_query": "Sintetizza in modo conciso e chiaro in italiano il profilo attuale dell'utente: identità di base, formazione/lavoro, preferenze di comunicazione, gusti personali, hobby, persone importanti e come l'assistente collabora meglio con lui. Riporta solo fatti verificati senza elencare ciò che manca e senza ripetere dettagli tecnici del server Docker. Distingui lo stato attuale dallo storico.",
+      "source_query": "Sintetizza in modo conciso e chiaro in italiano il profilo attuale dell'utente: identità di base, titolo di studio più alto e stato lavorativo/carriera attuale in una frase, preferenze di comunicazione, gusti personali, hobby, persone importanti e come l'assistente collabora meglio con lui. Escludi esplicitamente elenchi estesi di progetti universitari o personali, corsi/certificazioni, stack tecnico dettagliato e dettagli granulari del CV (delegati alla Page 'Progetti, Carriera, Idee e Lezioni'). Riporta solo fatti verificati senza elencare ciò che manca e senza ripetere dettagli tecnici del server Docker. Distingui lo stato attuale dallo storico.",
       "tags": [],
       "max_tokens": 1536,
       "trigger": {

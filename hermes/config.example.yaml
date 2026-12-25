@@ -247,8 +247,8 @@ approvals:
   cron_mode: "deny"
   unattended_mode: "deny"
   smart_policy: >-
-    Always DENY commands that print, export, or exfiltrate secrets, tokens, or
-    credential files (.env, auth.json, hosts.yml, /proc/*/environ).
+    Always DENY commands that modify SOUL.md or print, export, or exfiltrate
+    secrets, tokens, or credential files (.env, auth.json, hosts.yml, /proc/*/environ).
     ESCALATE destructive deletions, package/model installs >100 MB, edits to
     files in /opt/data outside /opt/data/workspace, or git push to remote.
     APPROVE safe read-only inspection commands (git status/diff/log, ls, python probes).
@@ -297,8 +297,28 @@ approvals:
     - '*hosts.yml*'
     - '*curl*|*sh*'
     - '*wget*|*sh*'
-  # Regole fail-closed anche su tool non-terminal (read_file, search_files, execute_code RPC).
+    - '*/opt/data/SOUL.md*'
+    - '*/.hermes/SOUL.md*'
+    - '*$HERMES_HOME/SOUL.md*'
+    - '*${HERMES_HOME}/SOUL.md*'
+    - '*>*SOUL.md*'
+    - '*tee*SOUL.md*'
+    - '*sed*-i*SOUL.md*'
+    - '*rm*SOUL.md*'
+    - '*mv*SOUL.md*'
+    - '*cp*SOUL.md*'
+    - '*truncate*SOUL.md*'
+    - '*chmod*SOUL.md*'
+  # Regole fail-closed anche su tool non-terminal (read_file, search_files, write_file, patch, execute_code RPC).
   tools:
+    "write_file(path=*/opt/data/SOUL.md)": deny
+    "write_file(path=*/.hermes/SOUL.md)": deny
+    "write_file(path=SOUL.md)": deny
+    "patch(path=*/opt/data/SOUL.md)": deny
+    "patch(path=*/.hermes/SOUL.md)": deny
+    "patch(path=SOUL.md)": deny
+    "patch(patch=*/opt/data/SOUL.md*)": deny
+    "patch(patch=*/.hermes/SOUL.md*)": deny
     "read_file(path=*.env*)": deny
     "read_file(path=*hosts.yml*)": deny
     "read_file(path=*auth.json*)": deny
@@ -328,6 +348,7 @@ security:
 # - mobile_device abilita i tool nativi del telefono (restano comunque opt-in sull'app).
 platform_toolsets:
   cli: [web, terminal, file, vision, skills, todo, cronjob, memory, session_search, clarify, delegation, code_execution, mobile_device, connections]
+  cron: [web, terminal, file, vision, skills, todo, memory, session_search, connections]
 
 # Chat vocale a catena (STT -> LLM -> TTS sulla Web App/App Mobile).
 voice:
