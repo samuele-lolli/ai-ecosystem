@@ -8,10 +8,10 @@
   "recall_cron": false,
   "recall_budget": "mid",
   "reflect_budget": "mid",
-  "recall_types": "observation,world,experience",
-  "recall_max_tokens": 2048,
+  "recall_types": "observation",
+  "recall_max_tokens": 1024,
   "recall_min_scores": {
-    "reranker": 0.25
+    "reranker": 0.00008
   },
   "session_context": "mental_model:user-profile",
   "page_tools": true,

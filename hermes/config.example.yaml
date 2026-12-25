@@ -43,11 +43,11 @@ fallback_providers:
 # 2. Modelli Ausiliari LLM (OpenCode Go: DeepSeek V4.1 Flash principale, GLM-5.3-Flash fallback)
 # ------------------------------------------------------------------------------
 # - Principale: deepseek-v4.1-flash a low ($100/mese Go, ZDR, rispetta reasoning_effort).
-#   Fallback: glm-5.3-flash ($60/mese, 0-day ZDR, EU & US, visione nativa).
+#   Fallback: glm-5.3-flash (0-day ZDR, EU & US, visione nativa).
 # - background_review: DISATTIVATA (NousResearch/hermes-agent#173233). Nessun
 #   reasoning_effort esplicito sul same-model fork (evita warning su /refine).
 # - review: provider "auto" per ereditare modello, effort e fallback_providers.
-# - approval: senza reasoning_effort usa thinking OFF nativo per verdetti istantanei.
+# - approval: senza reasoning_effort usa thinking OFF nativo (0 reasoning token, 4x piu' veloce/economico).
 # - title_generation, compression, vision (tool fallback), curator, goal_judge, mcp:
 #   deepseek-v4.1-flash a low (evita #80833 su none).
 # - voice_chat: reasoning_effort "" eredita low e mantiene la prompt cache calda.
@@ -89,9 +89,6 @@ auxiliary:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
     reasoning_effort: "low"
-  memory_query_rewrite:
-    provider: "opencode-go"
-    model: "deepseek-v4.1-flash"
   mcp:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
@@ -283,19 +280,42 @@ approvals:
     - '*HINDSIGHT_CP_DATAPLANE_API_KEY*'
     - '*POSTGRES_PASSWORD*'
     - '*hindsight.env*'
+    - '*hindsight:8888*'
     - '*/opt/data/hindsight/config.json*'
     - '*/opt/data/.env*'
+    - '*.env.pre-*'
     - '*/opt/data/auth.json*'
+    - '*nous_auth*'
     - '*webapp/session-token*'
     - '*sign-in-registration.json*'
     - '*basic-revoked-sessions.json*'
     - '*pairing.json*'
+    - '*preview_key*'
     - '*plugin-data/hermes-mobile*'
     - '*gh auth token*'
     - '*/.config/gh/*'
     - '*hosts.yml*'
     - '*curl*|*sh*'
     - '*wget*|*sh*'
+  # Regole fail-closed anche su tool non-terminal (read_file, search_files, execute_code RPC).
+  tools:
+    "read_file(path=*.env*)": deny
+    "read_file(path=*hosts.yml*)": deny
+    "read_file(path=*auth.json*)": deny
+    "read_file(path=*nous_auth*)": deny
+    "read_file(path=*hermes-mobile-push*)": deny
+    "read_file(path=*preview_key*)": deny
+    "read_file(path=*hindsight/config.json*)": deny
+    "read_file(path=*session-token*)": deny
+    "read_file(path=*pairing.json*)": deny
+    "read_file(path=*backups/config/*)": deny
+    "search_files(path=*/.config/gh*)": deny
+    "search_files(path=*backups/config*)": deny
+    "search_files(path=*plugin-data/hermes-mobile*)": deny
+    "search_files(path=*/shared*)": deny
+    "search_files(file_glob=*.env*)": deny
+    "search_files(file_glob=*auth*.json)": deny
+    "search_files(file_glob=*hosts.yml*)": deny
 
 security:
   allow_private_urls: false

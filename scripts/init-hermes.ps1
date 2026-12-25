@@ -31,5 +31,5 @@ foreach ($p in $pairs) {
     }
 }
 
-Write-Host "`nProssimo passo: compila hermes\hermes.env e sostituisci {{NOME}} in hermes\SOUL.md" -ForegroundColor Cyan
+Write-Host "`nProssimo passo: compila hermes\hermes.env e hermes\hindsight.env, personalizza hermes\hindsight-plugin.json e sostituisci {{NOME}} in hermes\SOUL.md" -ForegroundColor Cyan
 

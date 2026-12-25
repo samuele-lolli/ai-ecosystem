@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Carica hermes/config.yaml e hermes/SOUL.md nel container e riavvia (Linux/VPS).
+# Carica hermes/config.yaml, hermes/SOUL.md e hermes/hindsight-plugin.json
+# nel container in modo atomico (chown + chmod 600 prima del mv) e riavvia.
 # Pensato per il bootstrap iniziale (o cambi strutturali). Nell'uso quotidiano,
 # gestisci impostazioni, app e memorie direttamente dalla Web App.
 # (Le modifiche a hermes/hermes.env richiedono invece: docker compose up -d)
@@ -24,22 +25,28 @@ done
 STAMP="$(date +%Y%m%d-%H%M%S)"
 docker exec -u hermes "$CONTAINER" mkdir -p /opt/data/backups /opt/data/workspace
 
+push_atomic() {
+  local src="$1" dst="$2" name="$3"
+  local tmp="/opt/data/backups/.push-tmp-$STAMP-$name"
+  docker exec -u hermes "$CONTAINER" sh -c "if [ -f '$dst' ]; then cp '$dst' '/opt/data/backups/pre-push-$STAMP-$name' && chmod 600 '/opt/data/backups/pre-push-$STAMP-$name'; fi"
+  docker cp "$src" "$CONTAINER:$tmp"
+  docker exec "$CONTAINER" sh -c "chown hermes:hermes '$tmp' && chmod 600 '$tmp' && mv -f '$tmp' '$dst'"
+}
+
 for f in config.yaml SOUL.md; do
-  docker exec -u hermes "$CONTAINER" sh -c "if [ -f '/opt/data/$f' ]; then cp '/opt/data/$f' '/opt/data/backups/pre-push-$STAMP-$f' && chmod 600 '/opt/data/backups/pre-push-$STAMP-$f'; fi"
-  docker cp "$HERMES_DIR/$f" "$CONTAINER:/opt/data/$f"
-  docker exec "$CONTAINER" chown hermes:hermes "/opt/data/$f"
-  docker exec "$CONTAINER" chmod 600 "/opt/data/$f"
+  push_atomic "$HERMES_DIR/$f" "/opt/data/$f" "$f"
   echo "[OK] Caricato $f"
 done
 
 if [[ -f "$HERMES_DIR/hindsight-plugin.json" ]]; then
   docker exec -u hermes "$CONTAINER" mkdir -p /opt/data/hindsight
-  docker exec -u hermes "$CONTAINER" sh -c "if [ -f '/opt/data/hindsight/config.json' ]; then cp '/opt/data/hindsight/config.json' '/opt/data/backups/pre-push-$STAMP-hindsight-config.json' && chmod 600 '/opt/data/backups/pre-push-$STAMP-hindsight-config.json'; fi"
-  docker cp "$HERMES_DIR/hindsight-plugin.json" "$CONTAINER:/opt/data/hindsight/config.json"
-  docker exec "$CONTAINER" chown hermes:hermes /opt/data/hindsight/config.json
-  docker exec "$CONTAINER" chmod 600 /opt/data/hindsight/config.json
+  push_atomic "$HERMES_DIR/hindsight-plugin.json" "/opt/data/hindsight/config.json" "hindsight-config.json"
   echo "[OK] Caricato hindsight/config.json"
+else
+  echo "[WARN] hermes/hindsight-plugin.json non trovato (saltato)" >&2
 fi
+
+docker exec -u hermes "$CONTAINER" sh -c 'ls -1t /opt/data/backups/pre-push-* 2>/dev/null | tail -n +16 | xargs -r rm -f' || true
 
 docker restart "$CONTAINER" >/dev/null
 echo "[OK] Hermes riavviato"

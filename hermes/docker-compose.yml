@@ -4,16 +4,24 @@
 # ==============================================================================
 services:
   gateway:
-    # Pin riproducibile: digest verificato dell'immagine stabile testata (Hermes v1.1.0).
+    # Pin riproducibile: digest verificato dell'immagine stabile testata (Hermes v1.1.1).
     # Per aggiornare: docker pull nousresearch/hermes-agent:v<X.Y.Z>, verificare hermes --version,
     # poi sostituire il digest con quello nuovo e riavviare.
-    image: nousresearch/hermes-agent@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
+    image: nousresearch/hermes-agent@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f
     container_name: hermes-gateway
     restart: unless-stopped
     # Evita SIGKILL prematuri (default 10s) durante lo shutdown di s6 + WebSocket Webapp.
     stop_grace_period: 30s
     security_opt:
       - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
     pids_limit: 512
     # Segreti letti da hermes/hermes.env (ignorato da Git) in formato raw:
     # evita l'interpolazione automatica di Compose su ./.env e preserva i '$' negli hash scrypt.
@@ -65,6 +73,14 @@ services:
     stop_grace_period: 30s
     security_opt:
       - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
     pids_limit: 256
     env_file:
       - path: ./hindsight.env
@@ -97,6 +113,8 @@ services:
     stop_grace_period: 75s
     security_opt:
       - "no-new-privileges:true"
+    cap_drop:
+      - ALL
     pids_limit: 512
     depends_on:
       hindsight-db:

@@ -25,4 +25,4 @@ copy_if_missing "SOUL.example.md" "SOUL.md"
 copy_if_missing "hindsight-plugin.example.json" "hindsight-plugin.json"
 
 echo
-echo "Prossimo passo: compila hermes/hermes.env e sostituisci {{NOME}} in hermes/SOUL.md"
+echo "Prossimo passo: compila hermes/hermes.env e hermes/hindsight.env, personalizza hermes/hindsight-plugin.json e sostituisci {{NOME}} in hermes/SOUL.md"

@@ -1,5 +1,6 @@
 # ==============================================================================
-# Carica hermes/config.yaml e hermes/SOUL.md nel container e riavvia (Windows).
+# Carica hermes/config.yaml, hermes/SOUL.md e hermes/hindsight-plugin.json
+# nel container in modo atomico (chown + chmod 600 prima del mv) e riavvia.
 # Pensato per il bootstrap iniziale (o cambi strutturali). Nell'uso quotidiano,
 # gestisci impostazioni, app e memorie direttamente dalla Web App.
 # (Le modifiche a hermes/hermes.env richiedono invece: docker compose up -d)
@@ -32,22 +33,29 @@ $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 docker exec -u hermes "$Container" mkdir -p /opt/data/backups /opt/data/workspace
 if ($LASTEXITCODE -ne 0) { throw "Creazione directory /opt/data fallita" }
 
+function Push-AtomicFile {
+    param(
+        [string]$LocalPath,
+        [string]$RemoteDest,
+        [string]$BackupName
+    )
+    $tmpRemote = "/opt/data/backups/.push-tmp-$stamp-$BackupName"
+
+    docker exec -u hermes "$Container" sh -c "if [ -f '$RemoteDest' ]; then cp '$RemoteDest' '/opt/data/backups/pre-push-$stamp-$BackupName' && chmod 600 '/opt/data/backups/pre-push-$stamp-$BackupName'; fi"
+    if ($LASTEXITCODE -ne 0) { throw "Backup preventivo fallito per $BackupName" }
+
+    docker cp "$LocalPath" "${Container}:${tmpRemote}"
+    if ($LASTEXITCODE -ne 0) { throw "docker cp fallito per $BackupName" }
+
+    docker exec "$Container" sh -c "chown hermes:hermes '$tmpRemote' && chmod 600 '$tmpRemote' && mv -f '$tmpRemote' '$RemoteDest'"
+    if ($LASTEXITCODE -ne 0) {
+        docker exec "$Container" rm -f "$tmpRemote" 2>$null | Out-Null
+        throw "Installazione atomica fallita per $BackupName"
+    }
+}
+
 foreach ($f in $files) {
-    $src = Join-Path $HermesDir $f
-
-    # Salva copia preventiva del file vivo nel volume prima di sovrascriverlo
-    docker exec -u hermes "$Container" sh -c "if [ -f '/opt/data/$f' ]; then cp '/opt/data/$f' '/opt/data/backups/pre-push-$stamp-$f' && chmod 600 '/opt/data/backups/pre-push-$stamp-$f'; fi"
-    if ($LASTEXITCODE -ne 0) { throw "Backup preventivo fallito per $f" }
-
-    docker cp "$src" "${Container}:/opt/data/$f"
-    if ($LASTEXITCODE -ne 0) { throw "docker cp fallito per $f" }
-
-    docker exec "$Container" chown hermes:hermes "/opt/data/$f"
-    if ($LASTEXITCODE -ne 0) { throw "chown fallito per $f" }
-
-    docker exec "$Container" chmod 600 "/opt/data/$f"
-    if ($LASTEXITCODE -ne 0) { throw "chmod fallito per $f" }
-
+    Push-AtomicFile -LocalPath (Join-Path $HermesDir $f) -RemoteDest "/opt/data/$f" -BackupName $f
     Write-Host "[OK] Caricato $f" -ForegroundColor Green
 }
 
@@ -55,13 +63,15 @@ $hsPluginSrc = Join-Path $HermesDir "hindsight-plugin.json"
 if (Test-Path $hsPluginSrc) {
     docker exec -u hermes "$Container" mkdir -p /opt/data/hindsight
     if ($LASTEXITCODE -ne 0) { throw "Creazione /opt/data/hindsight fallita" }
-    docker exec -u hermes "$Container" sh -c "if [ -f '/opt/data/hindsight/config.json' ]; then cp '/opt/data/hindsight/config.json' '/opt/data/backups/pre-push-$stamp-hindsight-config.json' && chmod 600 '/opt/data/backups/pre-push-$stamp-hindsight-config.json'; fi"
-    docker cp "$hsPluginSrc" "${Container}:/opt/data/hindsight/config.json"
-    if ($LASTEXITCODE -ne 0) { throw "docker cp fallito per hindsight-plugin.json" }
-    docker exec "$Container" chown hermes:hermes /opt/data/hindsight/config.json
-    docker exec "$Container" chmod 600 /opt/data/hindsight/config.json
+    Push-AtomicFile -LocalPath $hsPluginSrc -RemoteDest "/opt/data/hindsight/config.json" -BackupName "hindsight-config.json"
     Write-Host "[OK] Caricato hindsight/config.json" -ForegroundColor Green
+} else {
+    Write-Host "[WARN] hermes\hindsight-plugin.json non trovato (saltato)" -ForegroundColor Yellow
 }
+
+# Mantieni solo gli ultimi 15 file pre-push-* (5 push completi)
+docker exec -u hermes "$Container" sh -c 'ls -1t /opt/data/backups/pre-push-* 2>/dev/null | tail -n +16 | xargs -r rm -f'
+if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] Rotazione pre-push-* non riuscita" -ForegroundColor Yellow }
 
 docker restart "$Container" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Riavvio del container fallito" }

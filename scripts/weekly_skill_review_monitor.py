@@ -2,9 +2,10 @@
 """Deterministic 0-token pre-gate monitor for Hermes weekly skill review cron.
 
 Prints a stable, timestamp-free digest of the latest qualifying user sessions,
-recurring tool errors, and agent-created skill usage counts. When Sam has no
-new qualifying sessions since the previous Sunday, stdout is byte-for-byte
-identical and Hermes --monitor-script suppresses the LLM call at 0 tokens.
+recurring tool errors, and non-pinned agent-managed skill states. When the user
+has no new qualifying sessions since the previous Sunday, stdout is byte-for-byte
+identical (cron-driven pinned skill counters are excluded) and Hermes
+`--monitor-script` suppresses the LLM call at 0 tokens.
 """
 
 from __future__ import annotations
@@ -18,8 +19,8 @@ import sys
 DB_PATH = "/opt/data/state.db"
 USAGE_PATH = "/opt/data/skills/.usage.json"
 ERROR_RE = re.compile(
-    r'("error"\s*:|Traceback \(most recent call last\)|exit code [1-9]|'
-    r"Command failed|Permission denied|FileNotFoundError|SyntaxError|"
+    r'("error"\s*:\s*(?!(?:null|false|""|\'\'|0)\b)|Traceback \(most recent call last\)|'
+    r"exit code [1-9]|Command failed|Permission denied|FileNotFoundError|SyntaxError|"
     r"ModuleNotFoundError|denied by approval|timed out|HTTP [45]\d\d)",
     re.IGNORECASE,
 )
@@ -41,6 +42,7 @@ def main() -> int:
             FROM sessions
             WHERE LOWER(COALESCE(source, '')) NOT IN ('cron', 'cronjob')
               AND COALESCE(session_key, '') NOT LIKE 'cron:%'
+              AND COALESCE(title, display_name, '') != 'Bot Chat'
               AND COALESCE(message_count, 0) >= 4
             ORDER BY started_at DESC, id DESC
             LIMIT 12
@@ -74,7 +76,8 @@ def main() -> int:
             err_counts: dict[tuple[str, str], int] = {}
             for r in tool_rows:
                 txt = str(r["content"])
-                if ERROR_RE.search(txt[:2000]):
+                sample = txt if len(txt) <= 3000 else (txt[:1000] + "\n" + txt[-2000:])
+                if ERROR_RE.search(sample):
                     key = (str(r["session_id"]), str(r["tname"]))
                     err_counts[key] = err_counts.get(key, 0) + 1
 
@@ -92,21 +95,18 @@ def main() -> int:
             with open(USAGE_PATH, encoding="utf-8") as f:
                 usage = json.load(f)
             if isinstance(usage, dict):
-                lines.append("=== SKILL USAGE COUNTS ===")
+                managed_lines: list[str] = []
                 for name in sorted(usage.keys()):
                     entry = usage[name]
-                    if not isinstance(entry, dict):
+                    if not isinstance(entry, dict) or entry.get("pinned"):
                         continue
-                    tag = "pinned" if entry.get("pinned") else "managed"
                     state = entry.get("state", "active")
-                    uses = entry.get("use_count", 0)
-                    views = entry.get("view_count", 0)
                     patches = entry.get("patch_count", 0)
-                    lines.append(
-                        f"- {name} [{tag},{state}] uses={uses} views={views} patches={patches}"
-                    )
+                    managed_lines.append(f"- {name} [managed,{state}] patches={patches}")
+                lines.append("=== AGENT-MANAGED SKILLS ===")
+                lines.extend(managed_lines if managed_lines else ["- none"])
         except Exception:
-            lines.append("=== SKILL USAGE COUNTS ===\n- unreadable")
+            lines.append("=== AGENT-MANAGED SKILLS ===\n- unreadable")
 
     sys.stdout.write("\n".join(lines) + "\n")
     return 0

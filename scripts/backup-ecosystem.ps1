@@ -1,7 +1,9 @@
 ﻿# ==============================================================================
 # Backup completo ecosistema: Hermes + Hindsight (40-year portable JSON + pg_dump)
 # Auto-rileva bank_id da hermes/hindsight-plugin.json (override con -BankId).
-# Salva tutto in $HOME\hermes-backups (fuori dal repo Git).
+# Salva tutto in $HOME\hermes-backups (fuori dal repo Git, ACL ristrette).
+# NOTA: i file locali hermes\hermes.env e hermes\hindsight.env NON sono inclusi
+# negli archivi: conservali separatamente in un password manager / vault cifrato.
 # ==============================================================================
 param(
     [string]$BankId = "",
@@ -9,6 +11,17 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+foreach ($c in @("hermes-gateway", "hindsight", "hindsight-db")) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $running = docker inspect --format "{{.State.Running}}" $c 2>$null
+    $rc = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+    if ($rc -ne 0 -or $running -ne "true") {
+        throw "Il container '$c' non e' in esecuzione. Avvia prima lo stack (cd hermes; docker compose up -d)."
+    }
+}
 
 if (-not $BankId) {
     $pluginCfg = Join-Path (Split-Path -Parent $PSScriptRoot) "hermes\hindsight-plugin.json"
@@ -23,35 +36,51 @@ if (-not $BankId) {
 
 $stamp = Get-Date -Format "yyyyMMdd-HHmm"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$sid = ([Security.Principal.WindowsIdentity]::GetCurrent()).User.Value
+icacls $OutDir /inheritance:r /grant:r "*${sid}:(OI)(CI)(M)" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[WARN] ACL restrittive su $OutDir non applicate." -ForegroundColor Yellow
+}
 
-# 1. Hermes hot WAL-safe snapshot
-$hermesZip = Join-Path $OutDir "hermes-backup-$stamp.zip"
-Write-Host "[1/3] Backup Hermes -> $hermesZip" -ForegroundColor Cyan
-docker exec -u hermes hermes-gateway hermes backup -o /opt/data/backups/hermes-backup.zip
-if ($LASTEXITCODE -ne 0) { throw "hermes backup fallito" }
-docker cp "hermes-gateway:/opt/data/backups/hermes-backup.zip" $hermesZip
-if ($LASTEXITCODE -ne 0) { throw "docker cp hermes backup fallito" }
-docker exec -u hermes hermes-gateway rm -f /opt/data/backups/hermes-backup.zip
-Write-Host "[OK] Hermes: $([Math]::Round((Get-Item $hermesZip).Length / 1MB, 2)) MB" -ForegroundColor Green
+$tmpHermes = "/opt/data/backups/.hermes-backup-$stamp.zip"
+$tmpBank   = "/tmp/.bank-export-$stamp.zip"
+$tmpPg     = "/tmp/.hindsight-$stamp.dump"
 
-# 2. Hindsight portable 40-year JSON archive (no embeddings — regenerated on import)
-$bankZip = Join-Path $OutDir "hindsight-bank-$BankId-$stamp.zip"
-Write-Host "[2/3] Export portabile Hindsight ($BankId) -> $bankZip" -ForegroundColor Cyan
-docker exec hindsight hindsight-admin export-bank --bank $BankId --output /tmp/bank-export.zip
-if ($LASTEXITCODE -ne 0) { throw "hindsight-admin export-bank fallito" }
-docker cp "hindsight:/tmp/bank-export.zip" $bankZip
-if ($LASTEXITCODE -ne 0) { throw "docker cp hindsight bank export fallito" }
-docker exec hindsight rm -f /tmp/bank-export.zip
-Write-Host "[OK] Hindsight bank JSON: $([Math]::Round((Get-Item $bankZip).Length / 1KB, 1)) KB" -ForegroundColor Green
+try {
+    # 1. Hermes hot WAL-safe snapshot
+    $hermesZip = Join-Path $OutDir "hermes-backup-$stamp.zip"
+    Write-Host "[1/3] Backup Hermes -> $hermesZip" -ForegroundColor Cyan
+    docker exec -u hermes hermes-gateway hermes backup -o $tmpHermes
+    if ($LASTEXITCODE -ne 0) { throw "hermes backup fallito" }
+    docker cp "hermes-gateway:$tmpHermes" $hermesZip
+    if ($LASTEXITCODE -ne 0) { throw "docker cp hermes backup fallito" }
+    Write-Host "[OK] Hermes: $([Math]::Round((Get-Item $hermesZip).Length / 1MB, 2)) MB" -ForegroundColor Green
 
-# 3. PostgreSQL 18 full custom-format dump (disaster recovery)
-$pgDump = Join-Path $OutDir "hindsight-pg-$stamp.dump"
-Write-Host "[3/3] pg_dump PostgreSQL 18 -> $pgDump" -ForegroundColor Cyan
-docker exec hindsight-db sh -c 'pg_dump -U "${POSTGRES_USER:-hindsight}" -Fc "${POSTGRES_DB:-hindsight}" > /tmp/hindsight.dump'
-if ($LASTEXITCODE -ne 0) { throw "pg_dump fallito" }
-docker cp "hindsight-db:/tmp/hindsight.dump" $pgDump
-if ($LASTEXITCODE -ne 0) { throw "docker cp pg_dump fallito" }
-docker exec hindsight-db rm -f /tmp/hindsight.dump
-Write-Host "[OK] Postgres dump: $([Math]::Round((Get-Item $pgDump).Length / 1KB, 1)) KB" -ForegroundColor Green
+    # 2. Hindsight portable 40-year JSON archive (no embeddings — regenerated on import)
+    $bankZip = Join-Path $OutDir "hindsight-bank-$BankId-$stamp.zip"
+    Write-Host "[2/3] Export portabile Hindsight ($BankId) -> $bankZip" -ForegroundColor Cyan
+    docker exec hindsight hindsight-admin export-bank --bank $BankId --output $tmpBank
+    if ($LASTEXITCODE -ne 0) { throw "hindsight-admin export-bank fallito" }
+    docker cp "hindsight:$tmpBank" $bankZip
+    if ($LASTEXITCODE -ne 0) { throw "docker cp hindsight bank export fallito" }
+    Write-Host "[OK] Hindsight bank JSON: $([Math]::Round((Get-Item $bankZip).Length / 1KB, 1)) KB" -ForegroundColor Green
 
-Write-Host "`nBackup completo completato in $OutDir" -ForegroundColor Green
+    # 3. PostgreSQL 18 full custom-format dump (disaster recovery)
+    $pgDump = Join-Path $OutDir "hindsight-pg-$stamp.dump"
+    Write-Host "[3/3] pg_dump PostgreSQL 18 -> $pgDump" -ForegroundColor Cyan
+    docker exec hindsight-db sh -c "umask 077 && pg_dump -U `"`${POSTGRES_USER:-hindsight}`" -Fc `"`${POSTGRES_DB:-hindsight}`" > '$tmpPg'"
+    if ($LASTEXITCODE -ne 0) { throw "pg_dump fallito" }
+    docker cp "hindsight-db:$tmpPg" $pgDump
+    if ($LASTEXITCODE -ne 0) { throw "docker cp pg_dump fallito" }
+    Write-Host "[OK] Postgres dump: $([Math]::Round((Get-Item $pgDump).Length / 1KB, 1)) KB" -ForegroundColor Green
+
+    Write-Host "`nBackup completo completato in $OutDir" -ForegroundColor Green
+    Write-Host "[NOTA] Conserva separatamente (es. password manager) hermes\hermes.env e hermes\hindsight.env." -ForegroundColor Yellow
+} finally {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    docker exec -u hermes hermes-gateway rm -f $tmpHermes 2>$null | Out-Null
+    docker exec hindsight rm -f $tmpBank 2>$null | Out-Null
+    docker exec hindsight-db rm -f $tmpPg 2>$null | Out-Null
+    $ErrorActionPreference = $prevEap
+}
