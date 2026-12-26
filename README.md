@@ -50,7 +50,7 @@ cd $HOME\ai-ecosystem
 - **Timezone:** Replace `Europe/Rome` in `hermes.env`, `hindsight.env` (`TZ`, `HINDSIGHT_API_DEFAULT_TIMEZONE`), `hindsight-bank-template.json`, `config.yaml`.
 - **Language:** Edit `stt.language` (`"en"`/`""`), `tts.edge.voice` (`config.yaml`), `SOUL.md`, `hindsight-bank-template.json`, `hindsight-pages.json`.
 - **Commercial:** Set `HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=Qwen/Qwen3-Embedding-0.6B` (Apache 2.0; `jina-v5` is CC-BY-NC-4.0) in `hindsight.env`.
-- **`Bot Chat` crons:** Add `"chats":{"desktop/<id>":{"auto_recall":false,"auto_retain":false}}` in `hindsight-plugin.json`.
+- **`Bot Chat` crons:** Add `"chats":{"desktop/<id>":{"auto_recall":false,"auto_retain":false}}` in `hindsight-plugin.json` (re-update if `Bot Chat` is deleted, as its ID rotates).
 </details>
 
 ### Step 3 — Fill API keys & secrets
@@ -170,7 +170,7 @@ Cloud LLMs on [OpenCode Go](https://opencode.ai) (`$10/mo`); embeddings, reranki
 
 | Workload | Primary | Fallback / Engine |
 |---|---|---|
-| Chat, vision, auxiliaries, crons | `deepseek-v4.1-flash` (`low`) | `glm-5.3-flash` |
+| Chat & crons / auxiliaries | `deepseek-v4.1-flash` (`high` chat / `low` aux & voice) | `glm-5.3-flash` |
 | Memory extraction (`retain`) | `deepseek-v4.1-flash` (`low`) | `glm-5.3-flash` |
 | Memory consolidation | `glm-5.3` (`high`) | `deepseek-v4.1-flash` |
 | Reflection & nightly dossiers | `kimi-k3.1-pro` (`high`) | `glm-5.3` |

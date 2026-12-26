@@ -19,9 +19,9 @@ model:
   api_mode: chat_completions
 
 agent:
-  # Default: low. Livelli sicuri su deepseek-v4.1-flash in Hermes 1.1.0: low, high, max
+  # Default: high per precisione in chat e sintesi tool. Livelli sicuri su deepseek-v4.1-flash: low, high, max
   # (evitare medium non dichiarato su Go e none in chat per issue #80833).
-  reasoning_effort: "low"
+  reasoning_effort: "high"
   # Passa le immagini allegate dall'utente direttamente al modello nativo (evita la doppia chiamata vision_analyze).
   image_input_mode: "native"
   # Disabilita globalmente i toolset pesanti/inutilizzati (Web App, Mobile, Cron e API interna).
@@ -42,7 +42,7 @@ fallback_providers:
 # ------------------------------------------------------------------------------
 # 2. Modelli Ausiliari LLM (OpenCode Go: DeepSeek V4.1 Flash principale, GLM-5.3-Flash fallback)
 # ------------------------------------------------------------------------------
-# - Principale: deepseek-v4.1-flash a low ($100/mese Go, ZDR, rispetta reasoning_effort).
+# - Principale: deepseek-v4.1-flash a high ($100/mese Go, ZDR, rispetta reasoning_effort).
 #   Fallback: glm-5.3-flash (0-day ZDR, EU & US, visione nativa).
 # - background_review: DISATTIVATA (NousResearch/hermes-agent#173233). Nessun
 #   reasoning_effort esplicito sul same-model fork (evita warning su /refine).
@@ -50,7 +50,7 @@ fallback_providers:
 # - approval: senza reasoning_effort usa thinking OFF nativo (0 reasoning token, 4x piu' veloce/economico).
 # - title_generation, compression, vision (tool fallback), curator, goal_judge, mcp:
 #   deepseek-v4.1-flash a low (evita #80833 su none).
-# - voice_chat: reasoning_effort "" eredita low e mantiene la prompt cache calda.
+# - voice_chat: low per risposta vocale rapida senza lunghe pause di thinking.
 # - curator resta prune-only (consolidate: false = 0 chiamate LLM).
 auxiliary:
   background_review:
@@ -76,7 +76,7 @@ auxiliary:
   voice_chat:
     provider: "auto"
     model: ""
-    reasoning_effort: ""
+    reasoning_effort: "low"
   vision:
     provider: "opencode-go"
     model: "deepseek-v4.1-flash"
