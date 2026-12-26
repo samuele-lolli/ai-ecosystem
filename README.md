@@ -21,9 +21,9 @@ Three digest-pinned containers on an isolated network, loopback `127.0.0.1` only
 
 **How memory works** *(flat-file memory is off; Hindsight is the sole source of truth)*:
 1. **Pinned profile:** Compact `user-profile` loads once per session (warm cache); `SOUL.md` is short and read-only.
-2. **Auto recall:** Before each reply, Hindsight searches on CPU (`0` LLM tokens) and injects context (`session_search` covers raw logs).
-3. **Background saving:** Every 3 turns, chats save async, secrets are stripped, and duplicates/contradictions merge ("remember this" or docs save immediately).
-4. **Nightly dossiers:** Nightly updates (Sunday rebuild, UTC) keep `user-profile` and 2 Pages readable at `0` LLM tokens; crons skip `auto_recall`/`auto_retain` (no automatic writes, while briefs can read Pages on demand).
+2. **Auto recall:** Before each reply, Hindsight strips attachment/voice wrappers (`MEDIA:`, `[voice message...]`), searches on CPU (`0` LLM tokens) with dual `reranker` + `semantic` thresholds to filter off-topic hits, and injects context (`session_search` covers raw logs).
+3. **Background saving:** Every 3 turns, chats save async in `custom` extraction mode (`retain_chunk_size: 7000`) with anti-noise system-prompt rules (excluding one-off calendar/todo/recap/lookup/tool-log noise), secrets are stripped, and duplicates/contradictions merge ("remember this" or docs save immediately).
+4. **Nightly dossiers:** Mon–Sat `delta` updates and Sunday `full` rebuilds share the `03:00 / 03:10 / 03:20 UTC` slots (avoiding Sunday 6h cooldown overlap), keeping `user-profile` and 2 Pages readable at `0` LLM tokens; crons skip `auto_recall`/`auto_retain` (no automatic writes, while briefs can read Pages on demand).
 
 ## 3. Setup From Scratch
 
@@ -181,7 +181,7 @@ Cloud LLMs on [OpenCode Go](https://opencode.ai) (`$10/mo`); embeddings, reranki
 - **No public ports:** Loopback `127.0.0.1` (`9120`, `8888`, `9999`), Postgres internal, remote access via Tailscale HTTPS.
 - **Auth everywhere:** `scrypt` + `HttpOnly`/`Secure` cookies on Hermes; Bearer (`:8888`) + access key (`:9999`) on Hindsight.
 - **Secret isolation:** `.gitignore` blocks `.env`, configs, DBs, backups; raw `.env` loading; atomic `0600` config push.
-- **Memory & persona defense:** In OSS, `memory_defense` redacts secrets/cards via regex (`0` LLM tokens; `prompt_injection: block` is an OSS no-op, mitigated by excluding tool outputs from auto-save); `SOUL.md` is read-only to shell/file tools.
+- **Memory & persona defense:** In OSS, `memory_defense` redacts secrets/cards via regex (`0` LLM tokens; `prompt_injection: block` is an OSS no-op, mitigated by excluding tool outputs from auto-save); `SOUL.md` is read-only to shell/file tools, and `hermes config set`/`unset` requires human confirmation.
 - **Hardened containers:** Digest-pinned images, dropped capabilities, non-escalating privileges, PID/RAM limits, rotating logs.
 
 <details>

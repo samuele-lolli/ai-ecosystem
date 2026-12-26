@@ -10,8 +10,8 @@
         "mode": "delta",
         "budget": "mid",
         "refresh_after_consolidation": false,
-        "refresh_cron": "10 2 * * *",
-        "full_refresh_cron": "40 3 * * 0",
+        "refresh_cron": "10 3 * * 1-6",
+        "full_refresh_cron": "10 3 * * 0",
         "min_refresh_interval_seconds": 21600,
         "exclude_mental_models": true,
         "fact_types": ["observation"]
@@ -26,8 +26,8 @@
         "mode": "delta",
         "budget": "mid",
         "refresh_after_consolidation": false,
-        "refresh_cron": "20 2 * * *",
-        "full_refresh_cron": "50 3 * * 0",
+        "refresh_cron": "20 3 * * 1-6",
+        "full_refresh_cron": "20 3 * * 0",
         "min_refresh_interval_seconds": 21600,
         "exclude_mental_models": true,
         "fact_types": ["observation"]

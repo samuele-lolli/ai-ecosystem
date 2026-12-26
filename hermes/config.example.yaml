@@ -341,6 +341,9 @@ approvals:
     "search_files(file_glob=*.env*)": deny
     "search_files(file_glob=*auth*.json)": deny
     "search_files(file_glob=*hosts.yml*)": deny
+    # Richiede conferma esplicita umana prima di modificare config.yaml via CLI (evita drift rispetto al repo host).
+    "terminal(command=*hermes* config* set *)": ask
+    "terminal(command=*hermes* config* unset *)": ask
 
 security:
   allow_private_urls: false
@@ -378,3 +381,8 @@ wake_word:
 # puoi sempre estendere una singola esecuzione con `/goal continue`).
 goals:
   max_turns: 40
+
+# Tetto per-turno di chiamate web_search (default upstream: 50; 80 lascia margine per report di ricerca approfonditi).
+tool_loop_guardrails:
+  loop_caps:
+    max_web_searches: 80

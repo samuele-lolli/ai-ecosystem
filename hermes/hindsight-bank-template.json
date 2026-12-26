@@ -5,7 +5,8 @@
     "disposition_literalism": 3,
     "disposition_skepticism": 3,
     "default_timezone": "Europe/Rome",
-    "retain_extraction_mode": "concise",
+    "retain_extraction_mode": "custom",
+    "retain_chunk_size": 7000,
     "enable_observations": true,
     "enable_auto_consolidation": true,
     "default_observation_scopes": "shared",
@@ -26,7 +27,8 @@
         }
       ]
     },
-    "retain_mission": "Extract durable personal context for the user (life, people and relationships, family, friends, health, routines, hobbies, personal tastes, finances and subscriptions, career and job search, active projects, ideas, concrete decisions with reasons, recurring commitments, and lessons learned when the user corrects the assistant or a workflow fails). Preserve the natural language of the conversation (Italian or English) and preserve exact dates, names, and numbers. STRICTLY IGNORE greetings, filler, one-off small talk, transient terminal/debug logs, raw code dumps, single-build errors, automated cron/briefing summaries, ephemeral lookup or search results (transient prices, availability, external listings/ads, schedules, news digests, or routine notifications/emails discussed in chat — keep from those interactions only durable facts about the user, chosen options, commitments/applications made, or personal preferences), unconfirmed guesses, assistant internal skill names, routine skill edits, and meta-references to which skill handles a domain, low-level technical configuration of the assistant's own infrastructure (env variables, ports, versions, file paths, Docker settings; keep instead the user's project decisions and their reasons), and secrets/credentials.",
+    "retain_mission": null,
+    "retain_custom_instructions": "══════════════════════════════════════════════════════════════════════════\nCUSTOM EXTRACTION RULES — STRICT LONG-TERM PERSONAL MEMORY ONLY\n══════════════════════════════════════════════════════════════════════════\n\nReturning an empty list (facts: []) is EXPECTED and PREFERRED whenever the text contains only excluded or ephemeral content.\n\nEXTRACT ONLY durable, long-term personal facts about the user:\n- Personal profile, background, health, recurring routines/habits, hobbies, tastes, likes/dislikes.\n- Durable people & relationship context (who someone is to the user, lasting life changes of family/friends/colleagues — NOT names merely appearing inside one-off calendar events or temporary to-dos).\n- Career goals, job-search criteria/preferences, concrete decisions with reasons, active projects, job applications actually submitted or interview outcomes, finances/subscriptions explicitly stated by the user as durable context.\n- Durable user rules, communication/collaboration preferences, and genuine post-mortem lessons when the user corrects the assistant on a lasting principle.\n\nSTRICTLY EXCLUDE — NEVER EXTRACT (even from tables, summaries, or tool blocks):\n- One-off calendar events, single-day appointments/outings, temporary to-dos (todo.md), and one-shot reminders (managed in external calendar/todo tools).\n- Interactive recaps, status summaries, briefings, or digests (e.g. /recap, lists of upcoming events, pending items, or subscription renewal dates merely recapped by the assistant).\n- Ephemeral external lookup results and third-party data: TV/movie/episode release schedules, external job listings/ads/screened companies from search reports, transient prices, availability, weather, news, or factual web answers — unless the user states a durable personal preference, decision, or commitment about them.\n- Routine assistant tool executions and CRUD actions: OVERRIDE any generic \"assistant\" examples below — NEVER extract that the assistant added, updated, confirmed, removed, checked, searched, fetched, summarized, or transcribed a calendar event, reminder, cron, todo, file, or voice note. Use fact_type=\"assistant\" ONLY for a durable workflow lesson confirmed by the user, never for operational logs.\n- Assistant internal mechanics and meta-configuration: internal skill names, prompt/skill/cron edits, cron IDs or schedules, tool call budgets/caps, config files (config.yaml, jobs.json), file paths, Docker/server settings, raw Tool call: traces, or attachment wrappers (MEDIA:, @file:).\n- Greetings, filler, acknowledgments, conversational offers (\"let me know if...\"), unconfirmed guesses, and secrets/credentials.\n\nQUALITY & ATTRIBUTION:\n- Never infer or synthesize facts from truncated \"Tool call:\" messages; rely only on complete user/assistant turns.\n- Do not re-extract facts merely repeated in an assistant recap if the user did not confirm them as new durable facts.\n- Preserve the natural language of the conversation and exact names, dates, and numbers.",
     "observations_mission": "Maintain a clean, accurate, evolving understanding of the user's life, relationships, routines, tastes, career, active projects, and decision-making style. Merge duplicates aggressively, resolve contradictions explicitly by noting what changed and when, and discard trivial one-off noise. Preserve exact dates, names, and numbers.",
     "reflect_mission": "Act as the user's trusted, direct senior personal memory advisor. Synthesize verified facts and observations clearly in the user's language (default Italian), distinguishing current state from past history, never inventing missing facts, and highlighting contradictions or open loops concisely."
   },
@@ -41,8 +43,8 @@
         "mode": "delta",
         "budget": "mid",
         "refresh_after_consolidation": false,
-        "refresh_cron": "0 2 * * *",
-        "full_refresh_cron": "30 3 * * 0",
+        "refresh_cron": "0 3 * * 1-6",
+        "full_refresh_cron": "0 3 * * 0",
         "min_refresh_interval_seconds": 21600,
         "exclude_mental_models": true,
         "fact_types": ["observation"]

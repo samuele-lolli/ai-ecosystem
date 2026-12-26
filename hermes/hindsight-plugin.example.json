@@ -11,8 +11,16 @@
   "recall_types": "observation",
   "recall_max_tokens": 1024,
   "recall_min_scores": {
-    "reranker": 0.00008
+    "reranker": 0.001,
+    "semantic": 0.35
   },
+  "recall_query_strip_patterns": [
+    "^MEDIA:",
+    "^@file:",
+    "^\\[voice message",
+    "^--- Attached Context ---",
+    "^📎"
+  ],
   "session_context": "mental_model:user-profile",
   "page_tools": true,
   "page_create_tool": false,
@@ -27,5 +35,11 @@
   "mirror_builtin_memory": false,
   "observation_scopes": "shared",
   "recall_indicator": true,
-  "retain_indicator": true
+  "retain_indicator": true,
+  "chats": {
+    "desktop/local-REPLACE_WITH_BOT_CHAT_ID": {
+      "auto_recall": false,
+      "auto_retain": false
+    }
+  }
 }
