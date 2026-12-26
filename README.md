@@ -21,7 +21,7 @@ Three digest-pinned containers on an isolated network, loopback `127.0.0.1` only
 
 **How memory works** *(flat-file memory is off; Hindsight is the sole source of truth)*:
 1. **Pinned profile:** Compact `user-profile` loads once per session (warm cache); `SOUL.md` is short and read-only.
-2. **Auto recall:** Before each reply, Hindsight strips attachment/voice wrappers (`MEDIA:`, `[voice message...]`), searches on CPU (`0` LLM tokens) with dual `reranker` + `semantic` thresholds to filter off-topic hits, and injects context (`session_search` covers raw logs).
+2. **Auto recall:** Before each reply, Hindsight strips attachment/voice wrappers (`MEDIA:`, `[voice message...]`), runs 4-way CPU search (semantic, BM25, graph, temporal) with `0` LLM tokens, filters off-topic noise via a light `reranker` floor (`0.0002`) without cutting any arm, and injects context (`session_search` covers raw logs).
 3. **Background saving:** Every 3 turns, chats save async in `custom` extraction mode (`retain_chunk_size: 7000`) with anti-noise system-prompt rules (excluding one-off calendar/todo/recap/lookup/tool-log noise), secrets are stripped, and duplicates/contradictions merge ("remember this" or docs save immediately).
 4. **Nightly dossiers:** Mon–Sat `delta` updates and Sunday `full` rebuilds share the `03:00 / 03:10 / 03:20 UTC` slots (avoiding Sunday 6h cooldown overlap), keeping `user-profile` and 2 Pages readable at `0` LLM tokens; crons skip `auto_recall`/`auto_retain` (no automatic writes, while briefs can read Pages on demand).
 

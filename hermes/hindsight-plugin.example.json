@@ -11,8 +11,7 @@
   "recall_types": "observation",
   "recall_max_tokens": 1024,
   "recall_min_scores": {
-    "reranker": 0.001,
-    "semantic": 0.35
+    "reranker": 0.0002
   },
   "recall_query_strip_patterns": [
     "^MEDIA:",
