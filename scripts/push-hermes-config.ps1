@@ -73,6 +73,6 @@ if (Test-Path $hsPluginSrc) {
 docker exec -u hermes "$Container" sh -c 'ls -1t /opt/data/backups/pre-push-* 2>/dev/null | tail -n +16 | xargs -r rm -f'
 if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] Rotazione pre-push-* non riuscita" -ForegroundColor Yellow }
 
-docker restart "$Container" | Out-Null
+docker restart -t 30 "$Container" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Riavvio del container fallito" }
 Write-Host "[OK] Hermes riavviato" -ForegroundColor Green

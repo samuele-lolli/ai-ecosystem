@@ -48,5 +48,5 @@ fi
 
 docker exec -u hermes "$CONTAINER" sh -c 'ls -1t /opt/data/backups/pre-push-* 2>/dev/null | tail -n +16 | xargs -r rm -f' || true
 
-docker restart "$CONTAINER" >/dev/null
+docker restart -t 30 "$CONTAINER" >/dev/null
 echo "[OK] Hermes riavviato"
