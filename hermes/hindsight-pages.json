@@ -3,7 +3,7 @@
   "pages": [
     {
       "name": "Vita Quotidiana, Salute e Routine",
-      "source_query": "Riassumi in modo conciso in italiano solo i fatti verificati su routine ricorrenti, salute/benessere, abitudini quotidiane, preferenze su dispositivi/notifiche, impegni periodici e hobby dell'utente. Non ripetere anagrafica o carriera già in user-profile e non elencare categorie per cui non esistono ancora dati: omettile e basta.",
+      "source_query": "Riassumi in modo conciso in italiano solo i fatti verificati su dispositivi personali, preferenze su notifiche/orari, routine ricorrenti, salute/benessere, abitudini quotidiane, impegni periodici e dettagli su hobby/tempo libero dell'utente. Non ripetere anagrafica, carriera o stile di comunicazione già in user-profile, non citare nomi di skill interne dell'assistente e non elencare categorie per cui non esistono ancora dati: omettile e basta.",
       "tags": [],
       "max_tokens": 1024,
       "trigger": {
@@ -19,7 +19,7 @@
     },
     {
       "name": "Progetti, Carriera, Idee e Lezioni",
-      "source_query": "Riassumi in modo conciso in italiano solo i fatti verificati su progetti attivi e del CV (progetti universitari e personali), certificazioni e corsi, stack tecnico dettagliato, obiettivi di carriera e criteri di ricerca lavoro, idee aperte, decisioni tecniche o di progetto con motivazioni e lezioni apprese dagli errori dell'assistente. Non inserire abitudini quotidiane o impostazioni notifiche, e non elencare categorie vuote.",
+      "source_query": "Riassumi in modo conciso in italiano solo i fatti verificati su progetti attivi e del CV (progetti universitari e personali), certificazioni e corsi, stack tecnico dettagliato, obiettivi di carriera e criteri di ricerca lavoro, idee aperte, decisioni tecniche o di progetto con motivazioni e lezioni apprese dagli errori dell'assistente. Non inserire abitudini quotidiane, dispositivi/notifiche o edit di routine alle skill, e non elencare categorie vuote.",
       "tags": [],
       "max_tokens": 1024,
       "trigger": {

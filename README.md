@@ -23,7 +23,7 @@ Three digest-pinned containers on an isolated network, loopback `127.0.0.1` only
 1. **Pinned profile:** Compact `user-profile` loads once per session (warm cache); `SOUL.md` is short and read-only.
 2. **Auto recall:** Before each reply, Hindsight searches on CPU (`0` LLM tokens) and injects context (`session_search` covers raw logs).
 3. **Background saving:** Every 3 turns, chats save async, secrets are stripped, and duplicates/contradictions merge ("remember this" or docs save immediately).
-4. **Nightly dossiers:** Nightly updates (Sunday rebuild, UTC) keep `user-profile` and 2 Pages readable at `0` LLM tokens; crons stay isolated.
+4. **Nightly dossiers:** Nightly updates (Sunday rebuild, UTC) keep `user-profile` and 2 Pages readable at `0` LLM tokens; crons skip `auto_recall`/`auto_retain` (no automatic writes, while briefs can read Pages on demand).
 
 ## 3. Setup From Scratch
 
@@ -192,7 +192,7 @@ Cloud LLMs on [OpenCode Go](https://opencode.ai) (`$10/mo`); embeddings, reranki
 docker exec -u hermes hermes-gateway mkdir -p /opt/data/scripts
 docker cp scripts/weekly_skill_review_monitor.py hermes-gateway:/opt/data/scripts/
 docker exec hermes-gateway sh -c 'f=/opt/data/scripts/weekly_skill_review_monitor.py; chown hermes:hermes $f && chmod 700 $f'
-docker exec -u hermes hermes-gateway hermes cron create "30 0 * * 0" "Review new sessions & recurring errors; never touch pinned skills, SOUL.md, or .env; refine managed skills only for recurring patterns." --name "Weekly Skill Review" --monitor-script weekly_skill_review_monitor.py --provider opencode-go --model kimi-k3.1-pro --reasoning-effort high --timezone Europe/Rome --deliver local --catch-up off --grace-minutes 60
+docker exec -u hermes hermes-gateway hermes cron create "30 0 * * 0" "Review new sessions & recurring errors; never touch pinned skills (pinned: true in /opt/data/skills/.usage.json), SOUL.md, or .env; refine managed skills only for recurring patterns." --name "Weekly Skill Review" --monitor-script weekly_skill_review_monitor.py --provider opencode-go --model kimi-k3.1-pro --reasoning-effort high --timezone Europe/Rome --deliver local --catch-up off --grace-minutes 60
 ```
 Pin personal skills: `hermes curator pin <skill>` inside `hermes-gateway`.
 </details>

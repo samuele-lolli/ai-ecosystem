@@ -34,7 +34,7 @@ agent:
     - "kanban"
 
 # Paracadute automatico in caso di errore 5xx/timeout sull'endpoint primario.
-# glm-5.3-flash: $60/mese Go, 0-day ZDR, EU & US, visione nativa.
+# glm-5.3-flash: quota inclusa $60/mese Go, 0-day ZDR, EU & US, visione nativa.
 fallback_providers:
   - provider: "opencode-go"
     model: "glm-5.3-flash"
@@ -42,7 +42,7 @@ fallback_providers:
 # ------------------------------------------------------------------------------
 # 2. Modelli Ausiliari LLM (OpenCode Go: DeepSeek V4.1 Flash principale, GLM-5.3-Flash fallback)
 # ------------------------------------------------------------------------------
-# - Principale: deepseek-v4.1-flash a high ($100/mese Go, ZDR, rispetta reasoning_effort).
+# - Principale: deepseek-v4.1-flash a high (quota inclusa $100/mese Go, ZDR, rispetta reasoning_effort).
 #   Fallback: glm-5.3-flash (0-day ZDR, EU & US, visione nativa).
 # - background_review: DISATTIVATA (NousResearch/hermes-agent#173233). Nessun
 #   reasoning_effort esplicito sul same-model fork (evita warning su /refine).
@@ -148,6 +148,7 @@ skills:
     - systematic-debugging
     - teams-meeting-pipeline
     - test-driven-development
+    - weekly-review-planning
     - xurl
 
 # Pulizia periodica delle skill create dall'agente (ogni 7 giorni, solo a riposo).
@@ -247,11 +248,14 @@ approvals:
   cron_mode: "deny"
   unattended_mode: "deny"
   smart_policy: >-
-    Always DENY commands that modify SOUL.md or print, export, or exfiltrate
-    secrets, tokens, or credential files (.env, auth.json, hosts.yml, /proc/*/environ).
-    ESCALATE destructive deletions, package/model installs >100 MB, edits to
-    files in /opt/data outside /opt/data/workspace, or git push to remote.
-    APPROVE safe read-only inspection commands (git status/diff/log, ls, python probes).
+    For shell commands: Always DENY commands that modify SOUL.md or print,
+    export, or exfiltrate secrets, tokens, or credential files (.env,
+    auth.json, hosts.yml, /proc/*/environ). ESCALATE destructive deletions,
+    package/model installs >100 MB, edits to files in /opt/data outside
+    /opt/data/workspace, or git push to remote. APPROVE safe read-only
+    inspection commands (git status/diff/log, ls, python probes). For cron job
+    reviews: follow the explicit user-request rules strictly and ESCALATE any
+    job that accesses secrets, modifies SOUL.md, or contacts third parties.
   deny:
     - 'git push --force*'
     - 'git push*--force*'
