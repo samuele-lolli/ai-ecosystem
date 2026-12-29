@@ -15,7 +15,7 @@ Three digest-pinned containers on an isolated network, loopback `127.0.0.1` only
 
 | Container | Version | Role | Ports | RAM |
 |---|---|---|---|---|
-| **`hermes-gateway`** | Hermes `v1.1.1` | Runtime, Web/Mobile UI, tools, crons, Whisper | `127.0.0.1:9120` | `~0.8 GiB` |
+| **`hermes-gateway`** | Hermes `v1.1.2` | Runtime, Web/Mobile UI, tools, crons, Whisper | `127.0.0.1:9120` | `~0.8 GiB` |
 | **`hindsight`** | Hindsight `v1.4.1` (MIT) | Memory API, CPU search/rerank, Control Plane | `127.0.0.1:8888`, `:9999` | `~3.0 GiB` |
 | **`hindsight-db`** | PostgreSQL `18.7` + `pgvector` | Memory database | *Internal* | `~80 MiB` |
 
