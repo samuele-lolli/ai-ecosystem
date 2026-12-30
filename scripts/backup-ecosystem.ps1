@@ -1,5 +1,5 @@
 ﻿# ==============================================================================
-# Backup completo ecosistema: Hermes + Hindsight (40-year portable JSON + pg_dump)
+# Backup completo ecosistema: Hermes + Hindsight (export portabile + pg_dump)
 # Auto-rileva bank_id da hermes/hindsight-plugin.json (override con -BankId).
 # Salva tutto in $HOME\hermes-backups (fuori dal repo Git, ACL ristrette).
 # NOTA: i file locali hermes\hermes.env e hermes\hindsight.env NON sono inclusi
@@ -56,7 +56,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "docker cp hermes backup fallito" }
     Write-Host "[OK] Hermes: $([Math]::Round((Get-Item $hermesZip).Length / 1MB, 2)) MB" -ForegroundColor Green
 
-    # 2. Hindsight portable 40-year JSON archive (no embeddings — regenerated on import)
+    # 2. Export portabile del banco Hindsight (senza embedding: si rigenerano all'import)
     $bankZip = Join-Path $OutDir "hindsight-bank-$BankId-$stamp.zip"
     Write-Host "[2/3] Export portabile Hindsight ($BankId) -> $bankZip" -ForegroundColor Cyan
     docker exec hindsight hindsight-admin export-bank --bank $BankId --output $tmpBank
@@ -73,6 +73,17 @@ try {
     docker cp "hindsight-db:$tmpPg" $pgDump
     if ($LASTEXITCODE -ne 0) { throw "docker cp pg_dump fallito" }
     Write-Host "[OK] Postgres dump: $([Math]::Round((Get-Item $pgDump).Length / 1KB, 1)) KB" -ForegroundColor Green
+
+    # 4. Verifica: gli archivi si aprono e il dump e' leggibile. Poi salva le versioni dei container.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    foreach ($z in $hermesZip, $bankZip) {
+        $a = [IO.Compression.ZipFile]::OpenRead($z)
+        try { if ($a.Entries.Count -eq 0) { throw "Archivio vuoto: $z" } } finally { $a.Dispose() }
+    }
+    docker exec hindsight-db pg_restore --list $tmpPg | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Il dump PostgreSQL non e' leggibile" }
+    Copy-Item (Join-Path (Split-Path -Parent $PSScriptRoot) "hermes\docker-compose.yml") (Join-Path $OutDir "docker-compose-$stamp.yml")
+    Write-Host "[OK] Archivi verificati" -ForegroundColor Green
 
     Write-Host "`nBackup completo completato in $OutDir" -ForegroundColor Green
     Write-Host "[NOTA] Conserva separatamente (es. password manager) hermes\hermes.env e hermes\hindsight.env." -ForegroundColor Yellow

@@ -1,209 +1,242 @@
 # Personal AI Ecosystem
 
-Self-hosted AI assistant on [Hermes Agent](https://github.com/NousResearch/hermes-agent), [Vectorize Hindsight](https://github.com/vectorize-io/hindsight), and PostgreSQL 18 (`pgvector`). Runs in Docker on Windows, macOS, or Linux—only templates and scripts live here; secrets stay gitignored.
+A private AI assistant that runs on your own computer, talks to you from desktop and phone, and remembers what matters about you.
 
-## 1. What This Is
+It combines [Hermes Agent](https://github.com/NousResearch/hermes-agent) (the assistant: chat, tools, scheduled jobs, skills) with [Hindsight](https://github.com/vectorize-io/hindsight) (the long-term memory) and PostgreSQL. This repository holds the configuration, templates and scripts to rebuild the whole setup with your own keys. No keys or personal data are stored here.
 
-- **24/7 desktop & mobile:** Web UI and Hermes iOS/Android apps over Tailscale HTTPS, zero public ports.
-- **Self-organizing memory:** Hindsight extracts facts/decisions, resolves contradictions, and updates dossiers nightly.
-- **100% CPU (0 GPU):** Embeddings, reranking, and Whisper voice run on CPU, leaving any GPU free.
-- **Git-versioned persona & skills:** `memory-rewind` snapshots let you roll back edits (`/memory-history`).
+**What you get**
+- A web app and the Hermes mobile app, reachable from anywhere through your private Tailscale network. No public ports.
+- A memory that extracts durable facts from your chats, merges duplicates, tracks changes over time and keeps a short profile and two readable pages up to date.
+- Morning briefings, reminders and any other scheduled job you ask for in chat.
+- Scripts to back everything up, update safely and go back if an update goes wrong.
 
-## 2. How It Fits Together
+The templates are written for an Italian user in the `Europe/Rome` time zone. [Other languages and time zones](#other-languages-and-time-zones) lists what to change.
 
-Three digest-pinned containers on an isolated network, loopback `127.0.0.1` only (`~3.7–4.0 GiB` RAM, `0 GPU`):
+## How it fits together
 
-| Container | Version | Role | Ports | RAM |
-|---|---|---|---|---|
-| **`hermes-gateway`** | Hermes `v1.1.2` | Runtime, Web/Mobile UI, tools, crons, Whisper | `127.0.0.1:9120` | `~0.8 GiB` |
-| **`hindsight`** | Hindsight `v1.4.1` (MIT) | Memory API, CPU search/rerank, Control Plane | `127.0.0.1:8888`, `:9999` | `~3.0 GiB` |
-| **`hindsight-db`** | PostgreSQL `18.7` + `pgvector` | Memory database | *Internal* | `~80 MiB` |
+| Container | What it does | Address on your PC |
+|---|---|---|
+| `hermes-gateway` | Assistant, web app, scheduled jobs, voice transcription | `127.0.0.1:9120` |
+| `hindsight` | Memory service and its dashboard | `127.0.0.1:8888` (API), `127.0.0.1:9999` (dashboard) |
+| `hindsight-db` | PostgreSQL database holding the memories | not exposed |
 
-**How memory works** *(flat-file memory is off; Hindsight is the sole source of truth)*:
-1. **Pinned profile:** Compact `user-profile` loads once per session (warm cache); `SOUL.md` is short and read-only.
-2. **Auto recall:** Before each reply, Hindsight strips attachment/voice wrappers (`MEDIA:`, `[voice message...]`), runs 4-way CPU search (semantic, BM25, graph, temporal) with `0` LLM tokens, filters off-topic noise via a light `reranker` floor (`0.0002`) without cutting any arm, and injects context (`session_search` covers raw logs).
-3. **Background saving:** Every 3 turns, chats save async in `custom` extraction mode (`retain_chunk_size: 7000`) with anti-noise system-prompt rules (excluding one-off calendar/todo/recap/lookup/tool-log noise), secrets are stripped, and duplicates/contradictions merge ("remember this" or docs save immediately).
-4. **Nightly dossiers:** Mon–Sat `delta` updates and Sunday `full` rebuilds share the `03:00 / 03:10 / 03:20 UTC` slots (avoiding Sunday 6h cooldown overlap), keeping `user-profile` and 2 Pages readable at `0` LLM tokens; crons skip `auto_recall`/`auto_retain` (no automatic writes, while briefs can read Pages on demand).
+The language models run in the cloud, through the provider you configure. Memory search and voice transcription run locally on the CPU, so no GPU is needed. Your messages, and the memories relevant to them, are sent to the model provider: read its privacy terms before you start.
 
-## 3. Setup From Scratch
+## Requirements
 
-**Prerequisites:** Git, Docker (`8–12 GiB` Desktop RAM or Engine+Compose), [OpenCode Go](https://opencode.ai) key (disable *Extra Usage* & training), [Tavily](https://app.tavily.com) key (`1,000`/mo free), [Tailscale](https://tailscale.com) on host + phone.
-*(New Windows PC: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force` & `wsl --install --no-distribution` as Admin, reboot.)*
+- Windows 10/11, macOS or Linux, with about 25 GB of free disk space.
+- [Docker](https://docs.docker.com/get-docker/) with **at least 8 GB of memory available to it**. On Windows and macOS use Docker Desktop.
+- [Git](https://git-scm.com/downloads).
+- An [OpenCode Go](https://opencode.ai) subscription and its API key, for the language models. To use another provider, see [Changing models or provider](#changing-models-or-provider).
+- A [Tavily](https://app.tavily.com) API key, for web search. The free plan is enough to start.
+- [Tailscale](https://tailscale.com/download) on your computer and phone, only for access away from the PC.
 
-### Step 1 — Clone & create local configs
+## Installation
+
+Commands are for Windows PowerShell. Where Linux and macOS differ, the alternative is given below the block.
+
+### 1. Download and prepare
 
 ```powershell
 git clone https://github.com/samuele-lolli/ai-ecosystem.git $HOME\ai-ecosystem
 cd $HOME\ai-ecosystem
-.\scripts\init-hermes.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\init-hermes.ps1
 ```
-*(Linux/macOS: `~/ai-ecosystem`, `chmod +x scripts/*.sh && ./scripts/init-hermes.sh`.)* Creates 5 gitignored configs in `hermes/` with locked `.env` permissions.
 
-### Step 2 — Set name, bank & language
+Linux/macOS: `git clone https://github.com/samuele-lolli/ai-ecosystem.git ~/ai-ecosystem && cd ~/ai-ecosystem && ./scripts/init-hermes.sh`
 
-- **`hermes/SOUL.md`:** Replace `{{NOME}}`.
-- **`hermes/hindsight-plugin.json`:** Set `bank_id` (default `"personal"`), `retain_user_prefix`, `retain_context`.
+This creates your private files in `hermes/` (Git ignores them) and generates the internal passwords. It never overwrites a file that already exists.
 
-<details>
-<summary>Non-Italian / non-Europe/Rome (or commercial use)</summary>
+### 2. Add your keys and your name
 
-- **Timezone:** Replace `Europe/Rome` in `hermes.env`, `hindsight.env` (`TZ`, `HINDSIGHT_API_DEFAULT_TIMEZONE`), `hindsight-bank-template.json`, `config.yaml`.
-- **Language:** Edit `stt.language` (`"en"`/`""`), `tts.edge.voice` (`config.yaml`), `SOUL.md`, `hindsight-bank-template.json`, `hindsight-pages.json`.
-- **Commercial:** Set `HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=Qwen/Qwen3-Embedding-0.6B` (Apache 2.0; `jina-v5` is CC-BY-NC-4.0) in `hindsight.env`.
-- **`Bot Chat` crons:** Add `"chats":{"desktop/<id>":{"auto_recall":false,"auto_retain":false}}` in `hindsight-plugin.json` (re-update if `Bot Chat` is deleted, as its ID rotates).
-</details>
+Open these files in a text editor. Do not put quotes around the keys.
 
-### Step 3 — Fill API keys & secrets
+| File | What to change |
+|---|---|
+| `hermes/hermes.env` | `OPENCODE_GO_API_KEY` and `TAVILY_API_KEY` |
+| `hermes/hindsight.env` | Replace **all 5** occurrences of `INSERISCI_LA_TUA_OPENCODE_GO_API_KEY` with the same OpenCode Go key |
+| `hermes/SOUL.md` | Replace every `{{NOME}}` with your name. This file is the assistant's character and rules |
+| `hermes/hindsight-plugin.json` | `retain_user_prefix` and `retain_context`: put your name in place of `User`. Leave `bank_id` as `personal` unless you want another name |
 
-Generate three 48-char hex keys *(bash: `for _ in 1 2 3; do openssl rand -hex 24; done`)*:
-```powershell
-1..3 | % { $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | % { $_.ToString('x2') }) }
-```
-Edit both `.env` files (**no quotes**):
-- **`hermes/hermes.env`:** `OPENCODE_GO_API_KEY`, `TAVILY_API_KEY`, `HINDSIGHT_API_KEY` (key #2).
-- **`hermes/hindsight.env`:** **all 5** `INSERISCI_LA_TUA_OPENCODE_GO_API_KEY` lines, both `INSERISCI_PASSWORD_POSTGRES_HEX_32` (#1), both `INSERISCI_CHIAVE_API_HINDSIGHT_HEX_32` (#2), `INSERISCI_CHIAVE_UI_CONTROL_PLANE_HEX_32` (#3).
+### 3. Start the containers
 
-### Step 4 — Start stack & set login
-
-First boot downloads `~2 GB` of CPU models (`~1–2` min). Hash login password & generate signing secret (all OSes, no plaintext saved):
 ```powershell
 cd $HOME\ai-ecosystem\hermes
 docker compose up -d
-docker exec -it -u hermes hermes-gateway python -c "import base64,getpass,secrets; from plugins.dashboard_auth.basic import hash_password as f; print('HASH='+f(getpass.getpass('Password: '))); print('SECRET='+base64.b64encode(secrets.token_bytes(32)).decode())"
+docker ps
 ```
-Paste `HASH` → `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH` and `SECRET` → `..._SECRET` in `hermes/hermes.env` (no quotes; optionally edit `..._USERNAME`).
 
-### Step 5 — Import memory bank & create Pages
+The first start downloads the images and about 4 GB of local models, so it can take a while. Repeat `docker ps` until all three containers show `healthy`.
 
-Once `hindsight` is `(healthy)` in `docker ps`, **return to repo root** before `docker cp` (match `$Bank` to Step 2):
+### 4. Set your login password
+
 ```powershell
-cd $HOME\ai-ecosystem; $Bank = "personal"
-docker cp hermes\hindsight-bank-template.json hindsight:/tmp/bank.json
-@'
-import os,sys,urllib.request as u
-print(u.urlopen(u.Request(f"http://127.0.0.1:8888/v1/default/banks/{sys.argv[1]}/import",open("/tmp/bank.json","rb").read(),{"Authorization":"Bearer "+os.environ["HINDSIGHT_API_TENANT_API_KEY"],"Content-Type":"application/json"}),timeout=60).read().decode())
-'@ | docker exec -i hindsight python3 - $Bank
-docker cp hermes\hindsight-pages.json hindsight:/tmp/hindsight-pages.json
-docker cp scripts\hindsight-setup-pages.py hindsight:/tmp/hindsight-setup-pages.py
-docker exec hindsight python /tmp/hindsight-setup-pages.py $Bank
-docker exec -u root hindsight rm -f /tmp/bank.json /tmp/hindsight-pages.json /tmp/hindsight-setup-pages.py
+docker exec -it -u hermes hermes-gateway python -c "import getpass; from plugins.dashboard_auth.basic import hash_password as f; print(f(getpass.getpass('Password: ')))"
 ```
-*(Linux/macOS: `cd ~/ai-ecosystem; BANK=personal`, use `docker exec -i hindsight python3 - "$BANK" <<'PY'` … `PY`, and `/` paths.)*
 
-### Step 6 — Install plugins & push config
+Copy the line that starts with `scrypt$` into `hermes/hermes.env`, after `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH=`. The username is `admin` unless you change it in the same file.
 
-From repo root: install `hindsight` & `memory-rewind` (mobile connector is built in), push configs, recreate `gateway` (`docker restart` skips `.env`), snapshot:
+### 5. Install the plugins and load the configuration
+
 ```powershell
 cd $HOME\ai-ecosystem
-docker exec -u hermes hermes-gateway sh -c 'hermes plugins install hindsight --yes-deps --enable && hermes plugins install memory-rewind --yes-deps --enable'
-.\scripts\push-hermes-config.ps1
-cd $HOME\ai-ecosystem\hermes; docker compose up -d gateway
-cd $HOME\ai-ecosystem; docker exec -u hermes hermes-gateway hermes memory-rewind snapshot -m "Initial baseline"
+docker exec -u hermes hermes-gateway sh -c "hermes plugins install hindsight --yes-deps --enable && hermes plugins install memory-rewind --yes-deps --enable"
+powershell -ExecutionPolicy Bypass -File .\scripts\push-hermes-config.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-memory.ps1
+cd hermes; docker compose up -d
 ```
-*(Linux/macOS: `./scripts/push-hermes-config.sh` and `(cd hermes && docker compose up -d gateway)`.)*
 
-### Step 7 — Expose via Tailscale HTTPS
+Linux/macOS: use `./scripts/push-hermes-config.sh` and `./scripts/setup-memory.sh`.
 
-1. Enable **MagicDNS** & **HTTPS Certificates** in [Tailscale Admin](https://login.tailscale.com/admin/dns) (headless Linux: `sudo tailscale up`).
-2. Publish both ports *(use `sudo` on Linux if needed)*:
-   ```bash
+`memory-rewind` keeps a history of the assistant's rules and skills. `push-hermes-config` loads your settings. `setup-memory` creates the memory with its rules, profile and pages. The last command applies the password.
+
+### 6. Check that it works
+
+```powershell
+docker exec -u hermes hermes-gateway hermes memory status
+docker exec -u hermes hermes-gateway hermes fallback check --live
+foreach ($u in "9120/api/sessions","8888/v1/default/banks","9999/api/banks") { curl.exe -s -o NUL -w "$u -> %{http_code}`n" "http://127.0.0.1:$u" }
+```
+
+Linux/macOS, last line: `for u in 9120/api/sessions 8888/v1/default/banks 9999/api/banks; do curl -s -o /dev/null -w "$u -> %{http_code}\n" "http://127.0.0.1:$u"; done`
+
+Memory must be `available`, the models must answer, and all three addresses must return `401`, which means nobody gets in without a password.
+
+Open <http://127.0.0.1:9120>, sign in and write something about yourself. A few minutes later, open the memory dashboard at <http://127.0.0.1:9999> with the `HINDSIGHT_CP_ACCESS_KEY` from `hermes/hindsight.env`: the new facts should be there.
+
+### 7. Connect your phone (optional)
+
+1. Sign in to Tailscale on both the computer and the phone.
+2. On the computer, run the commands below. If Tailscale prints a link to enable HTTPS, open it once and repeat.
+
+   ```powershell
    tailscale serve --bg 9120
    tailscale serve --bg --https=9999 http://127.0.0.1:9999
    tailscale serve status
    ```
-3. Set `webapp.public_url` in `hermes/config.yaml` to `https://<host>.<tailnet>.ts.net` and re-run `push-hermes-config`.
 
-### Step 8 — Connect & verify
+3. Copy the `https://….ts.net` address into `webapp.public_url` in `hermes/config.yaml`, then run `push-hermes-config` again.
+4. In the Hermes mobile app choose **Connect to self-hosted**, enter that address and sign in. Turn on **Settings → Notifications**.
 
-- **Web App:** `https://<host>.<tailnet>.ts.net` (or `:9120` local), Step 4 login; link apps under **Connect**.
-- **Mobile App:** Tailscale ON → **Connect to self-hosted** → URL → enable **Settings → Notifications**.
-- **Hindsight UI:** `https://<host>.<tailnet>.ts.net:9999` (or `:9999` local) with `HINDSIGHT_CP_ACCESS_KEY`.
+Use `tailscale serve`, never `tailscale funnel`: funnel would publish the assistant on the internet.
 
-Check health, failover, and three `401` auth gates:
+## Everyday maintenance
+
+Run these from the repository folder. On Linux and macOS each `.ps1` script has a `.sh` version.
+
+| When | What to run |
+|---|---|
+| After editing `config.yaml`, `SOUL.md` or `hindsight-plugin.json` | `scripts\push-hermes-config.ps1` |
+| After editing an `.env` file or `docker-compose.yml` | `docker compose up -d` inside `hermes` |
+| After editing the memory rules or pages | `scripts\setup-memory.ps1` |
+| Before shutting down the PC | `docker compose stop` inside `hermes` |
+| Regularly | `scripts\backup-ecosystem.ps1` |
+| To see or install new versions | `scripts\update-ecosystem.ps1` |
+
+If Windows blocks a script, start it with `powershell -ExecutionPolicy Bypass -File` as in the installation.
+
+### Check the quality of the memory
+
 ```powershell
-docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
-docker exec -u hermes hermes-gateway sh -c 'hermes doctor; hermes memory status; hermes fallback check --live'
-foreach ($u in @("9120/api/sessions","8888/v1/default/banks","9999/api/banks")) { curl.exe -s -o NUL -w "$u -> %{http_code}`n" "http://127.0.0.1:$u" }
+.\scripts\check-memory.ps1
+.\scripts\check-memory.ps1 -TestRules
 ```
-*(Linux/macOS: `curl -s -o /dev/null -w "$u -> %{http_code}\n"` on the same 3 URLs.)*
 
-## 4. Backup & Restore
+Linux/macOS: `./scripts/check-memory.sh` and `./scripts/check-memory.sh test`.
 
-Writes 3 archives to `$HOME/hermes-backups` (Hermes `.zip`, portable Hindsight JSON `.zip`, Postgres `.dump`):
+The first lists what was saved in the last 30 days, without changing anything. The second tries the memory rules on invented conversations: it saves nothing, but makes a few model calls.
+
+## Backup and restore
+
+`backup-ecosystem` writes four files to `hermes-backups` in your home folder: everything in Hermes, a portable export of the memory, a full copy of the database, and the container versions in use. It checks that the archives can be read.
+
+**The backups contain your conversations, memories and access tokens, and are not encrypted.** Keep a copy on an encrypted disk or cloud folder. `hermes/hermes.env` and `hermes/hindsight.env` are not included: save them in a password manager.
+
+To list the backups and restore one:
+
 ```powershell
-.\scripts\backup-ecosystem.ps1   # Linux/macOS: ./scripts/backup-ecosystem.sh
+.\scripts\restore-ecosystem.ps1
+.\scripts\restore-ecosystem.ps1 -Stamp 20261230-0140
 ```
-> **Save `.env` separately:** Backups hold secrets/data (never commit) and exclude `hermes.env` & `hindsight.env`—keep both in a password manager.
 
-<details>
-<summary>Full restore & maintenance</summary>
+Linux/macOS: `./scripts/restore-ecosystem.sh`, then the same command followed by the date.
 
-**Hermes (`hermes-backup-*.zip`):**
+Restoring replaces the current data: chats and memories created after that backup are lost. The script asks for confirmation. On a new computer, first complete step 1 of the installation, put your saved `.env` files in `hermes/` and your backups in `hermes-backups`, then restore: it also creates the containers.
+
+The portable export is for moving the memory to a different Hindsight installation: `hindsight-admin import-bank --archive <file> --target-bank <new-name>`.
+
+## Updates
+
+Nothing updates by itself. Run the script without options to see the installed and available versions, with a link to the release notes:
+
 ```powershell
-cd $HOME\ai-ecosystem\hermes; docker compose stop gateway
-$img = docker compose images -q gateway   # bash: img=$(...)
-docker run --rm -u 10000:10000 --entrypoint /opt/hermes/bin/hermes -v hermes_data:/opt/data -v "$HOME/hermes-backups:/backups:ro" $img import --force /backups/<hermes>.zip
-docker run --rm --entrypoint sh -v hermes_data:/opt/data $img -c "chmod +x /opt/data/bin/* 2>/dev/null || true"
-docker compose up -d gateway
+.\scripts\update-ecosystem.ps1
+.\scripts\update-ecosystem.ps1 -Component hermes
+.\scripts\update-ecosystem.ps1 -Component hindsight
 ```
-**Hindsight bank** *(new bank; auto re-embeds)*:
-```bash
-docker cp "$HOME/hermes-backups/<bank>.zip" hindsight:/tmp/import.zip
-docker exec hindsight hindsight-admin import-bank --archive /tmp/import.zip --target-bank personal
-docker exec -u root hindsight rm -f /tmp/import.zip
-```
-**PostgreSQL** *(PS 5.1 & bash safe)*:
-```powershell
-cd $HOME\ai-ecosystem\hermes; docker compose stop hindsight
-docker cp "$HOME/hermes-backups/<pg>.dump" hindsight-db:/tmp/restore.dump
-docker exec hindsight-db sh -c 'pg_restore -U ${POSTGRES_USER:-hindsight} -d ${POSTGRES_DB:-hindsight} --clean --if-exists --no-owner /tmp/restore.dump'
-docker exec hindsight-db rm -f /tmp/restore.dump; docker compose up -d hindsight
-```
-**Maintenance:** `docker compose stop` in `hermes/` before shutdown (`75s` drain). Live re-embed: `hindsight-admin reembed` (`-e HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=<model>`) → update `hindsight.env` → recreate `hindsight` → `reembed --finish`.
-</details>
 
-## 5. Customize & Optional Add-Ons
+Linux/macOS: `./scripts/update-ecosystem.sh`, then `hermes` or `hindsight` as the option.
 
-### Model Routing
+Each update makes and checks a backup, downloads the new version, restarts only that part, and verifies health, passwords and memory access. At the end it prints the exact command to go back. Going back restores the backup, because older versions may not read data written by newer ones.
 
-Cloud LLMs on [OpenCode Go](https://opencode.ai) (`$10/mo`); embeddings, reranking, and voice on CPU:
+Update one component at a time and read its release notes first. The script changes the version in `docker-compose.yml`, so keep that change when you pull from this repository. PostgreSQL is left alone on purpose: a new major version needs a separate migration. Plugins are updated with `docker exec -u hermes hermes-gateway hermes plugins update`.
 
-| Workload | Primary | Fallback / Engine |
+## Customisation
+
+### Changing models or provider
+
+Models are set in two places. Change both, then apply them as shown in [Everyday maintenance](#everyday-maintenance).
+
+| File | Settings | Used for |
 |---|---|---|
-| Chat & crons / auxiliaries | `deepseek-v4.1-flash` (`high` chat / `low` aux & voice) | `glm-5.3-flash` |
-| Memory extraction (`retain`) | `deepseek-v4.1-flash` (`low`) | `glm-5.3-flash` |
-| Memory consolidation | `glm-5.3` (`high`) | `deepseek-v4.1-flash` |
-| Reflection & nightly dossiers | `kimi-k3.1-pro` (`high`) | `glm-5.3` |
-| Embeddings, rerank, voice, search | CPU (`jina-v5`, `bge-reranker-v2-m3` INT8, `faster-whisper`) | Edge TTS + Tavily (`1,000`/mo free) |
+| `hermes/config.yaml` | `model`, `fallback_providers`, `auxiliary` | Chat, scheduled jobs, titles, summaries |
+| `hermes/hindsight.env` | The `HINDSIGHT_API_*_LLM_*` lines | Extracting facts, merging them, writing profile and pages |
 
-### Security Essentials
+Put the provider's API key in `hermes/hermes.env` for Hermes and in `hermes/hindsight.env` for Hindsight. Supported providers and names are in the [Hermes](https://hermesagent.com/docs/user-guide/configuring-models) and [Hindsight](https://hindsight.vectorize.io/developer/models) documentation. Scheduled jobs created with a fixed model keep it until you edit them.
 
-- **No public ports:** Loopback `127.0.0.1` (`9120`, `8888`, `9999`), Postgres internal, remote access via Tailscale HTTPS.
-- **Auth everywhere:** `scrypt` + `HttpOnly`/`Secure` cookies on Hermes; Bearer (`:8888`) + access key (`:9999`) on Hindsight.
-- **Secret isolation:** `.gitignore` blocks `.env`, configs, DBs, backups; raw `.env` loading; atomic `0600` config push.
-- **Memory & persona defense:** In OSS, `memory_defense` redacts secrets/cards via regex (`0` LLM tokens; `prompt_injection: block` is an OSS no-op, mitigated by excluding tool outputs from auto-save); `SOUL.md` is read-only to shell/file tools, and `hermes config set`/`unset` requires human confirmation.
-- **Hardened containers:** Digest-pinned images, dropped capabilities, non-escalating privileges, PID/RAM limits, rotating logs.
+The current defaults are:
 
-<details>
-<summary>Optional: Weekly skill review cron (0 tokens when idle)</summary>
+| Work | Model | Fallback |
+|---|---|---|
+| Chat and scheduled jobs | `deepseek-v4.1-flash` | `glm-5.3-flash` |
+| Extracting facts | `deepseek-v4.1-flash` | `glm-5.3-flash` |
+| Merging facts | `glm-5.3` | `deepseek-v4.1-flash` |
+| Profile, pages and deep analysis | `kimi-k3.1-pro` | `glm-5.3` |
 
-`scripts/weekly_skill_review_monitor.py` skips the LLM when idle. From repo root:
-```bash
-docker exec -u hermes hermes-gateway mkdir -p /opt/data/scripts
-docker cp scripts/weekly_skill_review_monitor.py hermes-gateway:/opt/data/scripts/
-docker exec hermes-gateway sh -c 'f=/opt/data/scripts/weekly_skill_review_monitor.py; chown hermes:hermes $f && chmod 700 $f'
-docker exec -u hermes hermes-gateway hermes cron create "30 0 * * 0" "Review new sessions & recurring errors; never touch pinned skills (pinned: true in /opt/data/skills/.usage.json), SOUL.md, or .env; refine managed skills only for recurring patterns." --name "Weekly Skill Review" --monitor-script weekly_skill_review_monitor.py --provider opencode-go --model kimi-k3.1-pro --reasoning-effort high --timezone Europe/Rome --deliver local --catch-up off --grace-minutes 60
-```
-Pin personal skills: `hermes curator pin <skill>` inside `hermes-gateway`.
-</details>
+### Memory rules
 
-<details>
-<summary>Optional: GitHub CLI (`gh`) & Git in container</summary>
+- `hermes/hindsight-bank-template.json` says what to remember, what to ignore and how to write the profile.
+- `hermes/hindsight-pages.json` defines the pages. Schedules are in UTC.
 
-```bash
-docker exec -u hermes hermes-gateway sh -c 'case $(uname -m) in aarch64|arm64) a=arm64;; *) a=amd64;; esac; v=$(curl -fsSLI -o /dev/null -w %{url_effective} https://github.com/cli/cli/releases/latest | sed s@.*/v@@); mkdir -p /opt/data/bin && curl -fsSL https://github.com/cli/cli/releases/download/v${v}/gh_${v}_linux_${a}.tar.gz | tar -xz --strip-components=2 -C /opt/data/bin gh_${v}_linux_${a}/bin/gh'
-docker exec -it -u hermes hermes-gateway gh auth login
-docker exec -u hermes hermes-gateway sh -c 'git config --global user.name You && git config --global user.email you@example.com'
-docker exec -u hermes hermes-gateway git clone https://github.com/<user>/<repo>.git /opt/data/workspace/<repo>
-```
-</details>
+By default the memory keeps personal facts, preferences, projects, decisions and life events. It ignores one-off appointments, to-dos, search results and the assistant's own settings.
+
+### Other languages and time zones
+
+- **Time zone:** replace `Europe/Rome` in `hermes.env`, `hindsight.env`, `config.yaml` and `hindsight-bank-template.json`.
+- **Language:** translate `SOUL.md`, `hindsight-bank-template.json` and `hindsight-pages.json`; in `config.yaml` change `stt.language` and `tts.edge.voice`.
+- **Commercial use:** the default search model `jina-embeddings-v5` has a non-commercial licence. Before saving any memory, set `HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL=Qwen/Qwen3-Embedding-0.6B` in `hindsight.env`.
+
+### Keep scheduled messages out of the memory
+
+Scheduled jobs deliver their messages to a chat called `Bot Chat`. To stop that chat from being saved, find its id with `docker exec -u hermes hermes-gateway hermes sessions list`, put it in `hermes/hindsight-plugin.json` in place of `local-REPLACE_WITH_BOT_CHAT_ID`, and run `push-hermes-config`. If you delete the chat, its id changes and you have to repeat this.
+
+## Security
+
+- All ports are bound to your own computer. Remote access goes only through Tailscale.
+- The web app, the memory API and the dashboard each require a password or key.
+- The assistant asks before sensitive actions, cannot rewrite its own rules, and is told to treat web pages and emails as information, never as instructions.
+- Secrets are filtered out before anything is saved to memory. Still, do not paste passwords into the chat.
+- Container images are pinned to exact versions, so nothing updates by itself.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `hindsight` stays `starting` or `unhealthy` | Normal for the first 10 minutes or so, while models download. Follow it with `docker logs -f hindsight` |
+| A container keeps restarting | Give Docker at least 8 GB of memory, then read `docker logs <container>` |
+| Login fails | Repeat step 4, check that the hash has no quotes, then run `docker compose up -d` inside `hermes` |
+| The assistant answers but remembers nothing | Run `hermes memory status` as in step 6, then look at **Operations** in the memory dashboard |
+| The phone cannot connect | Check that Tailscale is on for both devices and that `tailscale serve status` lists port 9120 |
+| Something else | `docker exec -u hermes hermes-gateway hermes doctor` |
+
+Official documentation: [Hermes Agent](https://hermesagent.com/docs) and [Hindsight](https://hindsight.vectorize.io).

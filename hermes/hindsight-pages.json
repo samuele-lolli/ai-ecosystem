@@ -3,7 +3,7 @@
   "pages": [
     {
       "name": "Vita Quotidiana, Salute e Routine",
-      "source_query": "Riassumi in modo conciso in italiano solo i fatti verificati su dispositivi personali, preferenze su notifiche/orari, routine ricorrenti, salute/benessere, abitudini quotidiane, impegni periodici e dettagli su hobby/tempo libero dell'utente. Non ripetere anagrafica, carriera o stile di comunicazione già in user-profile, non citare nomi di skill interne dell'assistente e non elencare categorie per cui non esistono ancora dati: omettile e basta.",
+      "source_query": "Riassumi in modo conciso in italiano solo i fatti verificati su dispositivi personali, preferenze su notifiche/orari, routine ricorrenti, salute/benessere, abitudini quotidiane, impegni periodici e dettagli su hobby/tempo libero dell'utente, più le tappe di vita importanti con la loro data. Non citare chat, cron o impostazioni dell'assistente. Non ripetere anagrafica, carriera o stile di comunicazione già in user-profile, non citare nomi di skill interne dell'assistente e non elencare categorie per cui non esistono ancora dati: omettile e basta.",
       "tags": [],
       "max_tokens": 1024,
       "trigger": {

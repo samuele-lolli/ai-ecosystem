@@ -6,6 +6,16 @@ $ErrorActionPreference = "Stop"
 
 $HermesDir = Join-Path (Split-Path -Parent $PSScriptRoot) "hermes"
 
+$envNuovi = -not (Test-Path (Join-Path $HermesDir "hermes.env")) -and -not (Test-Path (Join-Path $HermesDir "hindsight.env"))
+
+function New-RandomBytes([int]$n) {
+    $b = New-Object byte[] $n
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $rng.GetBytes($b); $rng.Dispose()
+    return ,$b
+}
+function New-HexKey { -join ((New-RandomBytes 24) | ForEach-Object { $_.ToString("x2") }) }
+
 $pairs = @(
     @("hermes.env.example",       "hermes.env"),
     @("hindsight.env.example",    "hindsight.env"),
@@ -31,5 +41,22 @@ foreach ($p in $pairs) {
     }
 }
 
-Write-Host "`nProssimo passo: compila hermes\hermes.env e hermes\hindsight.env, personalizza hermes\hindsight-plugin.json e sostituisci {{NOME}} in hermes\SOUL.md" -ForegroundColor Cyan
+# Chiavi interne generate a caso, uguali nei due file dove devono coincidere.
+if ($envNuovi) {
+    $chiavi = @{
+        "INSERISCI_PASSWORD_POSTGRES_HEX_32"         = New-HexKey
+        "INSERISCI_CHIAVE_API_HINDSIGHT_HEX_32"      = New-HexKey
+        "INSERISCI_CHIAVE_UI_CONTROL_PLANE_HEX_32"   = New-HexKey
+        "INSERISCI_QUI_SECRET_BASE64_32_BYTE"        = [Convert]::ToBase64String((New-RandomBytes 32))
+    }
+    foreach ($f in "hermes.env", "hindsight.env") {
+        $path = Join-Path $HermesDir $f
+        $testo = [IO.File]::ReadAllText($path)
+        foreach ($k in $chiavi.Keys) { $testo = $testo.Replace($k, $chiavi[$k]) }
+        [IO.File]::WriteAllText($path, $testo)
+    }
+    Write-Host "[OK] Generate le chiavi interne (database, memoria, accessi)" -ForegroundColor Green
+}
+
+Write-Host "`nProssimo passo: inserisci le chiavi OpenCode Go e Tavily in hermes\hermes.env e hermes\hindsight.env, personalizza hermes\hindsight-plugin.json e sostituisci {{NOME}} in hermes\SOUL.md" -ForegroundColor Cyan
 
